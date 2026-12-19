@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>찬양팀 콘티 & 4분할 악보 뷰어</title>
+  <style>
+    :root {
+      --bg-color: #121417;
+      --panel-bg: #1c1f24;
+      --border-color: #2e333b;
+      --text-main: #f1f3f5;
+      --text-muted: #9aa0a6;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 잠금 화면 (팀원 전용 접속 보호) */
+    #lock-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-color);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .lock-box {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .lock-box h2 {
+      font-size: 1.25rem;
+      margin-bottom: 8px;
+    }
+
+    .lock-box p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+      line-height: 1.4;
+    }
+
+    .lock-box input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: #121417;
+      color: var(--text-main);
+      font-size: 1rem;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .lock-box button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #lock-error {
+      color: var(--danger);
+      font-size: 0.82rem;
+      margin-top: 10px;
+      display: none;
+    }
+
+    /* 상단 툴바 */
+    header {
+      background-color: var(--panel-bg);
+      border-bottom: 1px solid var(--border-color);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .title-area {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-area h1 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button.btn {
+      background: #272b33;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.15s;
+    }
+
+    button.btn:hover {
+      background: #323842;
+    }
+
+    button.btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    /* 메인 영역 */
+    .workspace {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 콘티 사이드바 */
+    aside.sidebar {
+      width: 260px;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      transition: transform 0.25s ease;
+      z-index: 20;
+    }
+
+    aside.sidebar.collapsed {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 12px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .conti-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .conti-item {
+      background: #242830;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .conti-item.selected {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.14);
+    }
+
+    .conti-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .conti-song-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conti-badge {
+      background: #333945;
+      color: #93c5fd;
+      font-size: 0.75rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .conti-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .conti-actions {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .conti-actions button {
+      flex: 1;
+      padding: 3px 0;
+      font-size: 0.72rem;
+      background: #1b1e24;
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .conti-actions button:hover {
+      color: var(--text-main);
+      border-color: #4b5563;
+    }
+
+    /* 4분할 악보 그리드 */
+    main.grid-container {
+      flex: 1;
+      display: grid;
+      gap: 6px;
+      padding: 6px;
+      background: #0d0f12;
+      overflow: hidden;
+    }
+
+    main.grid-container.layout-4 {
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+    }
+
+    main.grid-container.layout-2 {
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: 1fr;
+    }
+
+    main.grid-container.layout-1 {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+
+    .pane {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .pane.hidden {
+      display: none;
+    }
+
+    .pane-header {
+      background: #23272f;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      flex-shrink: 0;
+    }
+
+    .pane-header select {
+      background: #16191d;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 0.8rem;
+      max-width: 170px;
+    }
+
+    .pane-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pane-body {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8px;
+      background: #16181c;
+      position: relative;
+    }
+
+    .pane-body img {
+      max-width: 100%;
+      height: auto;
+      transform-origin: top center;
+      transition: transform 0.15s ease;
+      border-radius: 4px;
+    }
+
+    .pane-body iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+      border-radius: 4px;
+    }
+
+    .empty-pane {
+      margin: auto;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      padding: 16px;
+      line-height: 1.5;
+    }
+
+    /* 모달 창 (곡 추가/수정 및 공유 내보내기) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 440px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+
+    .modal h3 {
+      font-size: 1.05rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 8px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .form-group label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .form-group input,
+    .form-group textarea {
+      background: #121417;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 9px 10px;
+      color: var(--text-main);
+      font-size: 0.9rem;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 768px) {
+      aside.sidebar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 270px;
+        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.6);
+      }
+
+      main.grid-container.layout-2 {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 팀원 전용 접속 비밀번호 화면 (기본 비밀번호: worship2026 -> 코드 내 TEAM_PASSCODE 수정 가능) -->
+  <div id="lock-screen">
+    <div class="lock-box">
+      <h2>찬양팀 콘티 & 악보 뷰어</h2>
+      <p>초대된 찬양팀원 전용 공간입니다.<br>공유받은 팀 비밀번호를 입력해 주세요.</p>
+      <input type="password" id="passcode-input" placeholder="비밀번호 입력" onkeyup="if(event.key==='Enter') checkPasscode()" />
+      <button onclick="checkPasscode()">입장하기</button>
+      <div id="lock-error">비밀번호가 일치하지 않습니다.</div>
+    </div>
+  </div>
+
+  <!-- 상단 헤더 -->
+  <header>
+    <div class="title-area">
+      <button class="btn" onclick="toggleSidebar()" title="콘티 목록 열기/닫기">☰ 콘티</button>
+      <h1>찬양팀 4분할 뷰어</h1>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="btn-layout-1" onclick="setLayout(1)">1분할</button>
+      <button class="btn" id="btn-layout-2" onclick="setLayout(2)">2분할</button>
+      <button class="btn active" id="btn-layout-4" onclick="setLayout(4)">4분할</button>
+      <button class="btn btn-primary" onclick="openSongModal()">+ 곡 추가</button>
+      <button class="btn" onclick="openShareModal()">공유/백업</button>
+    </div>
+  </header>
+
+  <!-- 메인 작업 공간 -->
+  <div class="workspace">
+    <!-- 좌측 콘티 순서 목록 -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <span>예배 콘티 순서</span>
+        <span id="song-count" style="color:var(--text-muted); font-size:0.8rem;">0곡</span>
+      </div>
+      <div class="conti-list" id="conti-list"></div>
+    </aside>
+
+    <!-- 악보 4분할 그리드 -->
+    <main class="grid-container layout-4" id="grid-container">
+      <!-- 슬롯 1 -->
+      <section class="pane" id="pane-0">
+        <div class="pane-header">
+          <select id="select-0" onchange="assignSongToPane(0, this.value)"></select>
+          <div class="pane-tools">
+            <button class="btn" onclick="zoomPane(0, -0.15)" title="축소">-</button>
+            <button class="btn" onclick="zoomPane(0, 0.15)" title="확대">+</button>
+            <button class="btn" onclick="focusSinglePane(0)" title="이 악보만 크게 보기">⤢</button>
+          </div>
+        </div>
+        <div class="pane-body" id="body-0"></div>
+      </section>
+
+      <!-- 슬롯 2 -->
+      <section class="pane" id="pane-1">
+        <div class="pane-header">
+          <select id="select-1" onchange="assignSongToPane(1, this.value)"></select>
+          <div class="pane-tools">
+            <button class="btn" onclick="zoomPane(1, -0.15)" title="축소">-</button>
+            <button class="btn" onclick="zoomPane(1, 0.15)" title="확대">+</button>
+            <button class="btn" onclick="focusSinglePane(1)" title="이 악보만 크게 보기">⤢</button>
+          </div>
+        </div>
+        <div class="pane-body" id="body-1"></div>
+      </section>
+
+      <!-- 슬롯 3 -->
+      <section class="pane" id="pane-2">
+        <div class="pane-header">
+          <select id="select-2" onchange="assignSongToPane(2, this.value)"></select>
+          <div class="pane-tools">
+            <button class="btn" onclick="zoomPane(2, -0.15)" title="축소">-</button>
+            <button class="btn" onclick="zoomPane(2, 0.15)" title="확대">+</button>
+            <button class="btn" onclick="focusSinglePane(2)" title="이 악보만 크게 보기">⤢</button>
+          </div>
+        </div>
+        <div class="pane-body" id="body-2"></div>
+      </section>
+
+      <!-- 슬롯 4 -->
+      <section class="pane" id="pane-3">
+        <div class="pane-header">
+          <select id="select-3" onchange="assignSongToPane(3, this.value)"></select>
+          <div class="pane-tools">
+            <button class="btn" onclick="zoomPane(3, -0.15)" title="축소">-</button>
+            <button class="btn" onclick="zoomPane(3, 0.15)" title="확대">+</button>
+            <button class="btn" onclick="focusSinglePane(3)" title="이 악보만 크게 보기">⤢</button>
+          </div>
+        </div>
+        <div class="pane-body" id="body-3"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 곡 추가/수정 모달 -->
+  <div class="modal-backdrop" id="song-modal">
+    <div class="modal">
+      <h3 id="song-modal-title">콘티 곡 추가</h3>
+      <input type="hidden" id="edit-song-id" />
+      <div class="form-group">
+        <label>곡 제목 *</label>
+        <input type="text" id="input-title" placeholder="예: 빛으로 부르시네" />
+      </div>
+      <div class="form-group">
+        <label>코드 (Key) / 템포 (BPM)</label>
+        <input type="text" id="input-key" placeholder="예: G Key / 72 BPM" />
+      </div>
+      <div class="form-group">
+        <label>송폼 및 인도자 메모</label>
+        <input type="text" id="input-memo" placeholder="예: I - V - C - V - C - B - C(2x) - O" />
+      </div>
+      <div class="form-group">
+        <label>악보 이미지/PDF 링크 (URL)</label>
+        <input type="url" id="input-url" placeholder="https://... (이미지 주소 또는 구글드라이브 미리보기 링크)" />
+      </div>
+      <div class="form-group">
+        <label>또는 기기에서 악보 이미지 파일 직접 불러오기</label>
+        <input type="file" id="input-file" accept="image/*" onchange="handleLocalImage(event)" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeSongModal()">취소</button>
+        <button class="btn btn-primary" onclick="saveSong()">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 팀원 공유 / 데이터 백업 모달 -->
+  <div class="modal-backdrop" id="share-modal">
+    <div class="modal">
+      <h3>콘티 데이터 공유 및 백업</h3>
+      <p style="font-size:0.83rem; color:var(--text-muted); line-height:1.45;">
+        현재 브라우저에 저장된 콘티 목록을 JSON 텍스트로 복사해 카카오톡 등으로 팀원에게 보내거나, 받은 데이터를 붙여넣어 동일하게 불러올 수 있습니다.
+      </p>
+      <div class="form-group">
+        <label>콘티 데이터 (복사하거나 아래에 붙여넣기)</label>
+        <textarea id="share-data-box" rows="6" placeholder="콘티 JSON 데이터"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="copyShareData()">데이터 복사</button>
+        <button class="btn btn-primary" onclick="importShareData()">불러오기 적용</button>
+        <button class="btn" onclick="closeShareModal()">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 팀원 전용 입장 비밀번호 (원하는 비밀번호로 변경 가능)
+    const TEAM_PASSCODE = "worship2026";
+    const STORAGE_KEY = "worship_conti_viewer_v1";
+
+    let songs = [];
+    let paneAssignments = ["", "", "", ""];
+    let paneZooms = [1, 1, 1, 1];
+    let currentLayout = 4;
+    let uploadedDataUrl = "";
+
+    // 초기화
+    window.addEventListener("DOMContentLoaded", () => {
+      if (sessionStorage.getItem("worship_auth") === "true") {
+        document.getElementById("lock-screen").style.display = "none";
+      }
+      loadData();
+      renderAll();
+    });
+
+    function checkPasscode() {
+      const input = document.getElementById("passcode-input").value.trim();
+      if (input === TEAM_PASSCODE) {
+        sessionStorage.setItem("worship_auth", "true");
+        document.getElementById("lock-screen").style.display = "none";
+      } else {
+        document.getElementById("lock-error").style.display = "block";
+      }
+    }
+
+    function loadData() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          songs = parsed.songs || [];
+          paneAssignments = parsed.paneAssignments || ["", "", "", ""];
+          return;
+        } catch (e) {}
+      }
+
+      // 기본 샘플 콘티 데이터
+      songs = [
+        {
+          id: "song_1",
+          title: "1. 예배합니다 (샘플)",
+          key: "G Key / 70 BPM",
+          memo: "I - V - C - V - C - C - O",
+          url: ""
+        },
+        {
+          id: "song_2",
+          title: "2. 빛으로 부르시네 (샘플)",
+          key: "G Key / 76 BPM",
+          memo: "I - V1 - V2 - C - B - C(2x)",
+          url: ""
+        },
+        {
+          id: "song_3",
+          title: "3. 주님은 산 같아서 (샘플)",
+          key: "A Key / 68 BPM",
+          memo: "V - C - B - C - Tag",
+          url: ""
+        },
+        {
+          id: "song_4",
+          title: "4. 은혜 (샘플)",
+          key: "C Key / 66 BPM",
+          memo: "V1 - V2 - C - B - C - O",
+          url: ""
+        }
+      ];
+      paneAssignments = ["song_1", "song_2", "song_3", "song_4"];
+      saveData();
+    }
+
+    function saveData() {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ songs, paneAssignments })
+      );
+    }
+
+    function renderAll() {
+      renderContiList();
+      renderPaneSelectors();
+      for (let i = 0; i < 4; i++) {
+        renderPaneContent(i);
+      }
+    }
+
+    function renderContiList() {
+      const listEl = document.getElementById("conti-list");
+      document.getElementById("song-count").textContent = `${songs.length}곡`;
+      listEl.innerHTML = "";
+
+      songs.forEach((song, idx) => {
+        const div = document.createElement("div");
+        div.className = "conti-item";
+        div.innerHTML = `
+          <div class="conti-item-top">
+            <span class="conti-song-title">${escapeHtml(song.title)}</span>
+            ${song.key ? `<span class="conti-badge">${escapeHtml(song.key)}</span>` : ""}
+          </div>
+          <div class="conti-meta">
+            <span>${escapeHtml(song.memo || "메모 없음")}</span>
+          </div>
+          <div class="conti-actions">
+            <button onclick="moveSong(${idx}, -1)">▲</button>
+            <button onclick="moveSong(${idx}, 1)">▼</button>
+            <button onclick="openSongModal('${song.id}')">수정</button>
+            <button onclick="deleteSong('${song.id}')">삭제</button>
+          </div>
+        `;
+        listEl.appendChild(div);
+      });
+    }
+
+    function renderPaneSelectors() {
+      for (let i = 0; i < 4; i++) {
+        const select = document.getElementById(`select-${i}`);
+        const currentVal = paneAssignments[i];
+        select.innerHTML = `<option value="">-- 악보 슬롯 ${i + 1} 선택 --</option>`;
+
+        songs.forEach((song) => {
+          const opt = document.createElement("option");
+          opt.value = song.id;
+          opt.textContent = `${song.title} ${song.key ? `(${song.key})` : ""}`;
+          if (song.id === currentVal) opt.selected = true;
+          select.appendChild(opt);
+        });
+      }
+    }
+
+    function renderPaneContent(paneIndex) {
+      const body = document.getElementById(`body-${paneIndex}`);
+      const songId = paneAssignments[paneIndex];
+      const song = songs.find((s) => s.id === songId);
+
+      if (!song) {
+        body.innerHTML = `<div class="empty-pane">상단 드롭다운에서<br>표시할 곡을 선택해 주세요.</div>`;
+        return;
+      }
+
+      if (!song.url) {
+        body.innerHTML = `
+          <div class="empty-pane">
+            <strong>${escapeHtml(song.title)}</strong><br>
+            <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
+            송폼: ${escapeHtml(song.memo || "등록된 메모 없음")}<br><br>
+            <button class="btn" onclick="openSongModal('${song.id}')">악보 이미지 등록하기</button>
+          </div>
+        `;
+        return;
+      }
+
+      const isPdf = song.url.toLowerCase().includes(".pdf") || song.url.includes("/preview");
+      if (isPdf) {
+        body.innerHTML = `<iframe src="${escapeHtml(song.url)}"></iframe>`;
+      } else {
+        const scale = paneZooms[paneIndex] || 1;
+        body.innerHTML = `<img src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" style="transform: scale(${scale});" />`;
+      }
+    }
+
+    function assignSongToPane(paneIndex, songId) {
+      paneAssignments[paneIndex] = songId;
+      paneZooms[paneIndex] = 1;
+      saveData();
+      renderPaneContent(paneIndex);
+    }
+
+    function zoomPane(paneIndex, delta) {
+      const next = Math.min(2.5, Math.max(0.5, (paneZooms[paneIndex] || 1) + delta));
+      paneZooms[paneIndex] = Number(next.toFixed(2));
+      renderPaneContent(paneIndex);
+    }
+
+    function setLayout(count) {
+      currentLayout = count;
+      const container = document.getElementById("grid-container");
+      container.className = `grid-container layout-${count}`;
+
+      [1, 2, 4].forEach((n) => {
+        document.getElementById(`btn-layout-${n}`).classList.toggle("active", n === count);
+      });
+
+      for (let i = 0; i < 4; i++) {
+        const pane = document.getElementById(`pane-${i}`);
+        pane.classList.toggle("hidden", i >= count);
+      }
+    }
+
+    function focusSinglePane(paneIndex) {
+      setLayout(1);
+      const targetSong = paneAssignments[paneIndex];
+      if (paneIndex !== 0 && targetSong) {
+        paneAssignments[0] = targetSong;
+        saveData();
+        renderPaneSelectors();
+        renderPaneContent(0);
+      }
+    }
+
+    function toggleSidebar() {
+      document.getElementById("sidebar").classList.toggle("collapsed");
+    }
+
+    function openSongModal(songId = "") {
+      uploadedDataUrl = "";
+      document.getElementById("input-file").value = "";
+      const modal = document.getElementById("song-modal");
+
+      if (songId) {
+        const song = songs.find((s) => s.id === songId);
+        if (!song) return;
+        document.getElementById("song-modal-title").textContent = "콘티 곡 수정";
+        document.getElementById("edit-song-id").value = song.id;
+        document.getElementById("input-title").value = song.title;
+        document.getElementById("input-key").value = song.key || "";
+        document.getElementById("input-memo").value = song.memo || "";
+        document.getElementById("input-url").value = song.url.startsWith("data:") ? "" : song.url;
+        if (song.url.startsWith("data:")) uploadedDataUrl = song.url;
+      } else {
+        document.getElementById("song-modal-title").textContent = "콘티 곡 추가";
+        document.getElementById("edit-song-id").value = "";
+        document.getElementById("input-title").value = "";
+        document.getElementById("input-key").value = "";
+        document.getElementById("input-memo").value = "";
+        document.getElementById("input-url").value = "";
+      }
+
+      modal.classList.add("open");
+    }
+
+    function closeSongModal() {
+      document.getElementById("song-modal").classList.remove("open");
+    }
+
+    function handleLocalImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedDataUrl = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveSong() {
+      const id = document.getElementById("edit-song-id").value;
+      const title = document.getElementById("input-title").value.trim();
+      const key = document.getElementById("input-key").value.trim();
+      const memo = document.getElementById("input-memo").value.trim();
+      const urlInput = document.getElementById("input-url").value.trim();
+      const finalUrl = uploadedDataUrl || urlInput;
+
+      if (!title) {
+        alert("곡 제목을 입력해 주세요.");
+        return;
+      }
+
+      if (id) {
+        const idx = songs.findIndex((s) => s.id === id);
+        if (idx !== -1) {
+          songs[idx] = { ...songs[idx], title, key, memo, url: finalUrl };
+        }
+      } else {
+        const newId = "song_" + Date.now();
+        songs.push({ id: newId, title, key, memo, url: finalUrl });
+        const emptySlot = paneAssignments.findIndex((v) => !v);
+        if (emptySlot !== -1) {
+          paneAssignments[emptySlot] = newId;
+        }
+      }
+
+      saveData();
+      renderAll();
+      closeSongModal();
+    }
+
+    function deleteSong(id) {
+      if (!confirm("이 곡을 콘티에서 삭제할까요?")) return;
+      songs = songs.filter((s) => s.id !== id);
+      paneAssignments = paneAssignments.map((v) => (v === id ? "" : v));
+      saveData();
+      renderAll();
+    }
+
+    function moveSong(index, direction) {
+      const target = index + direction;
+      if (target < 0 || target >= songs.length) return;
+      const temp = songs[index];
+      songs[index] = songs[target];
+      songs[target] = temp;
+      saveData();
+      renderAll();
+    }
+
+    function openShareModal() {
+      const payload = JSON.stringify({ songs, paneAssignments }, null, 2);
+      document.getElementById("share-data-box").value = payload;
+      document.getElementById("share-modal").classList.add("open");
+    }
+
+    function closeShareModal() {
+      document.getElementById("share-modal").classList.remove("open");
+    }
+
+    function copyShareData() {
+      const box = document.getElementById("share-data-box");
+      box.select();
+      navigator.clipboard.writeText(box.value);
+      alert("콘티 데이터가 클립보드에 복사되었습니다.");
+    }
+
+    function importShareData() {
+      try {
+        const raw = document.getElementById("share-data-box").value.trim();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.songs)) throw new Error();
+        songs = parsed.songs;
+        paneAssignments = parsed.paneAssignments || ["", "", "", ""];
+        saveData();
+        renderAll();
+        closeShareModal();
+        alert("콘티 데이터를 성공적으로 불러왔습니다.");
+      } catch (e) {
+        alert("올바른 콘티 JSON 데이터 형식이 아닙니다.");
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
