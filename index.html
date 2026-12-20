@@ -488,6 +488,14 @@
       margin: auto;
     }
 
+    .pane-body iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+      border-radius: 4px;
+    }
+
     .empty-pane {
       margin: auto;
       text-align: center;
@@ -723,8 +731,8 @@
 
   <!-- 메인 작업 영역 -->
   <div class="workspace">
-    <!-- 좌측 콘티 순서 사이드바 -->
-    <aside class="sidebar" id="sidebar">
+    <!-- 좌측 콘티 순서 사이드바 (기본 닫힘 상태: collapsed) -->
+    <aside class="sidebar collapsed" id="sidebar">
       <div class="sidebar-top">
         <div class="sidebar-title-row">
           <span>현재 콘티 순서</span>
@@ -738,8 +746,8 @@
       <div class="conti-list" id="conti-list"></div>
     </aside>
 
-    <!-- 악보 멀티 분할 그리드 -->
-    <main class="grid-wrapper">
+    <!-- 악보 멀티 분할 그리드 (터치/클릭 시 열려 있는 콘티목록 자동 닫힘) -->
+    <main class="grid-wrapper" id="grid-wrapper" onclick="closeSidebarIfOpen()">
       <div class="grid-container layout-4" id="grid-container"></div>
       <div class="add-slot-bar">
         <button class="btn" onclick="addPaneSlot()">+ 보기 창 추가 (현재 <span id="slot-count-label">4</span>분할)</button>
@@ -929,6 +937,8 @@
         document.getElementById("lock-screen").style.display = "flex";
       }
       document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
+      // 시작 시 콘티목록은 닫힌 상태로 유지
+      document.getElementById("sidebar").classList.add("collapsed");
       loadAppState();
       renderAll();
     });
@@ -976,6 +986,7 @@
         applyRole("leader");
         document.getElementById("lock-screen").style.display = "none";
         document.getElementById("lock-error").style.display = "none";
+        document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
         showToast("리더 관리 모드로 로그인되었습니다.");
       } else if (cleaned === MEMBER_PASSCODE) {
@@ -983,6 +994,7 @@
         applyRole("member");
         document.getElementById("lock-screen").style.display = "none";
         document.getElementById("lock-error").style.display = "none";
+        document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
         showToast("팀원 열람 모드로 로그인되었습니다.");
       } else {
@@ -992,6 +1004,7 @@
 
     function logoutRole() {
       closeAllModals();
+      document.getElementById("sidebar").classList.add("collapsed");
       sessionStorage.removeItem(SESSION_ROLE_KEY);
       currentRole = "member";
       applyRole("member");
@@ -1274,6 +1287,7 @@
       }
       if (currentRole === "leader") saveAppState();
       renderGridPanes(conti);
+      document.getElementById("sidebar").classList.add("collapsed");
       showToast("콘티 순서대로 전체 화면에 배치했습니다.");
     }
 
@@ -1322,6 +1336,14 @@
 
     function toggleSidebar() {
       document.getElementById("sidebar").classList.toggle("collapsed");
+    }
+
+    /* 오른쪽 악보 화면 영역 터치/클릭 시 열려 있는 콘티목록 닫기 */
+    function closeSidebarIfOpen() {
+      const sidebar = document.getElementById("sidebar");
+      if (!sidebar.classList.contains("collapsed")) {
+        sidebar.classList.add("collapsed");
+      }
     }
 
     /* 1-A. 리더 전용: 콘티 간편 곡 추가 */
