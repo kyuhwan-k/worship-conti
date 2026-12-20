@@ -288,7 +288,7 @@
       border-color: #4b5563;
     }
 
-    /* 멀티 분할 악보 그리드 (4곡 이상 스크롤 지원) */
+    /* 멀티 분할 악보 그리드 */
     main.grid-wrapper {
       flex: 1;
       overflow-y: auto;
@@ -302,7 +302,6 @@
       min-height: 100%;
     }
 
-    /* 4분할 기본: 2열 구조, 각 행의 높이를 뷰포트 절반(약 46dvh)으로 고정해 4곡 초과 시 자연스럽게 아래로 스크롤 */
     .grid-container.layout-4 {
       grid-template-columns: repeat(2, 1fr);
       grid-auto-rows: minmax(45dvh, 1fr);
@@ -427,7 +426,7 @@
       border: 1px solid var(--border-color);
       border-radius: 12px;
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
       padding: 18px;
       display: flex;
       flex-direction: column;
@@ -474,7 +473,7 @@
       background: #111317;
       border: 1px dashed var(--border-color);
       border-radius: 8px;
-      padding: 8px;
+      padding: 10px;
       text-align: center;
     }
 
@@ -483,6 +482,15 @@
       max-width: 100%;
       border-radius: 4px;
       margin-bottom: 6px;
+    }
+
+    .auto-match-card {
+      background: #172033;
+      border: 1px solid #3b82f6;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.83rem;
+      line-height: 1.45;
     }
 
     .modal-footer {
@@ -515,6 +523,7 @@
       flex-direction: column;
       gap: 3px;
       min-width: 0;
+      flex: 1;
     }
 
     .list-card-title {
@@ -528,6 +537,14 @@
     .list-card-sub {
       font-size: 0.77rem;
       color: var(--text-muted);
+    }
+
+    .db-card-actions {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      flex-shrink: 0;
     }
 
     .toast {
@@ -590,7 +607,7 @@
       <button class="btn" id="btn-layout-2" onclick="setLayout(2)">2분할</button>
       <button class="btn active" id="btn-layout-4" onclick="setLayout(4)">4분할+</button>
       <button class="btn" onclick="openDbModal()">🔍 악보 DB</button>
-      <button class="btn btn-primary" onclick="openSongModal()">+ 곡 추가</button>
+      <button class="btn btn-primary" onclick="openQuickContiModal()">+ 콘티 곡 추가</button>
       <button class="btn btn-success" onclick="handleAutoSaveAndShare()">📤 공유/백업</button>
     </div>
   </header>
@@ -605,8 +622,8 @@
           <span id="song-count" style="color:var(--text-muted); font-size:0.78rem;">0곡</span>
         </div>
         <div style="display:flex; gap:4px;">
-          <button class="btn" style="flex:1; justify-content:center;" onclick="syncSlotsToConti()">콘티순으로 전체배치</button>
-          <button class="btn" style="flex:1; justify-content:center;" onclick="openDbModal()">DB에서 불러오기</button>
+          <button class="btn" style="flex:1; justify-content:center;" onclick="syncSlotsToConti()">콘티순 전체배치</button>
+          <button class="btn" style="flex:1; justify-content:center;" onclick="openDbModal()">악보 DB 관리</button>
         </div>
       </div>
       <div class="conti-list" id="conti-list"></div>
@@ -622,14 +639,39 @@
     </main>
   </div>
 
-  <!-- 1. 곡 추가 / 악보 수정·재첨부 모달 -->
-  <div class="modal-backdrop" id="song-modal">
+  <!-- 1-A. 콘티 전용 간편 곡 추가 모달 (제목만 입력하면 DB의 악보·코드·송폼 자동 연동) -->
+  <div class="modal-backdrop" id="quick-conti-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3 id="song-modal-title">콘티 곡 추가</h3>
-        <button class="btn" onclick="closeSongModal()">✕</button>
+        <h3>🎵 콘티에 곡 추가 (제목 입력)</h3>
+        <button class="btn" onclick="closeQuickContiModal()">✕</button>
       </div>
-      <input type="hidden" id="edit-song-id" />
+      <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.4;">
+        곡 제목만 입력하거나 목록에서 고르면, 악보 DB에 저장된 <strong>악보 이미지·코드·송폼 메모</strong>가 자동으로 함께 들어갑니다.
+      </p>
+      <div class="form-group">
+        <label>곡 제목 입력 또는 선택 *</label>
+        <input type="text" id="quick-conti-title" list="db-title-datalist" placeholder="곡 제목을 입력하세요 (예: 빛으로 부르시네)" oninput="handleQuickTitleInput(this.value)" onkeyup="if(event.key==='Enter') addSongToContiByTitle()" />
+        <datalist id="db-title-datalist"></datalist>
+      </div>
+      <div id="quick-match-preview"></div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeQuickContiModal()">취소</button>
+        <button class="btn btn-primary" onclick="addSongToContiByTitle()">콘티에 바로 넣기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1-B. 악보 등록 및 수정 모달 (제목, 코드, 송폼, 악보 첨부/수정 기본 입력란 완비) -->
+  <div class="modal-backdrop" id="sheet-editor-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="sheet-editor-title">악보 등록 (제목 · 코드 · 송폼 · 악보)</h3>
+        <button class="btn" onclick="closeSheetEditorModal()">✕</button>
+      </div>
+      <input type="hidden" id="editor-mode" value="db" />
+      <input type="hidden" id="editor-target-id" />
+
       <div class="form-group">
         <label>곡 제목 *</label>
         <input type="text" id="input-title" placeholder="예: 빛으로 부르시네" />
@@ -639,29 +681,30 @@
         <input type="text" id="input-key" placeholder="예: G Key / 72 BPM" />
       </div>
       <div class="form-group">
-        <label>송폼 및 인도자 메모</label>
-        <input type="text" id="input-memo" placeholder="예: I - V - C - V - C - B - C(2x)" />
+        <label>송폼 (Song Form) 및 인도자 메모</label>
+        <input type="text" id="input-memo" placeholder="예: I - V1 - V2 - C - B - C(2x) - O" />
       </div>
 
-      <!-- 현재 첨부된 악보 미리보기 및 교체/삭제 -->
+      <!-- 첨부된 악보 미리보기 및 교체/삭제 -->
       <div class="form-group">
-        <label>첨부된 악보 이미지 미리보기 (수정/재첨부 가능)</label>
+        <label>첨부된 악보 미리보기 (다른 악보로 수정/재첨부 가능)</label>
         <div class="preview-box" id="sheet-preview-box">
           <div style="font-size:0.8rem; color:var(--text-muted);">첨부된 악보 이미지가 없습니다.</div>
         </div>
       </div>
 
       <div class="form-group">
-        <label>새 악보 이미지 파일 첨부 (기존 악보 덮어쓰기)</label>
+        <label>악보 이미지 파일 첨부 (기기에서 선택)</label>
         <input type="file" id="input-file" accept="image/*" onchange="handleLocalImage(event)" />
       </div>
       <div class="form-group">
         <label>또는 악보 이미지/PDF 링크(URL) 입력</label>
         <input type="url" id="input-url" placeholder="https://..." oninput="handleUrlPreview(this.value)" />
       </div>
+
       <div class="modal-footer">
-        <button class="btn" onclick="closeSongModal()">취소</button>
-        <button class="btn btn-primary" onclick="saveSong()">저장 및 DB 반영</button>
+        <button class="btn" onclick="closeSheetEditorModal()">취소</button>
+        <button class="btn btn-primary" id="sheet-editor-save-btn" onclick="saveSheetEditor()">악보 저장하기</button>
       </div>
     </div>
   </div>
@@ -682,17 +725,23 @@
     </div>
   </div>
 
-  <!-- 3. 악보 데이터베이스(DB) 검색 모달 -->
+  <!-- 3. 악보 데이터베이스(DB) 검색 및 악보 등록 모달 -->
   <div class="modal-backdrop" id="db-modal">
-    <div class="modal">
+    <div class="modal" style="max-width:560px;">
       <div class="modal-header">
-        <h3>🔍 악보 데이터베이스 검색</h3>
-        <button class="btn" onclick="closeDbModal()">✕</button>
+        <h3>🔍 악보 데이터베이스 (DB)</h3>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn btn-primary" onclick="openSheetEditorModal('db')">+ 새 악보 등록</button>
+          <button class="btn" onclick="closeDbModal()">✕</button>
+        </div>
       </div>
+      <p style="font-size:0.79rem; color:var(--text-muted); line-height:1.4;">
+        <strong>+ 새 악보 등록</strong>으로 제목·코드·송폼·악보 이미지를 미리 등록해 두세요. 등록된 곡은 콘티에서 제목만 입력하면 자동으로 불러와집니다.
+      </p>
       <div class="form-group">
         <input type="text" id="db-search-input" placeholder="곡 제목이나 코드를 검색하세요..." oninput="renderDbList()" />
       </div>
-      <div id="db-list" style="display:flex; flex-direction:column; gap:8px; max-height:55dvh; overflow-y:auto;"></div>
+      <div id="db-list" style="display:flex; flex-direction:column; gap:8px; max-height:52dvh; overflow-y:auto;"></div>
     </div>
   </div>
 
@@ -703,15 +752,17 @@
         <h3 id="db-preview-title">악보 미리보기</h3>
         <button class="btn" onclick="document.getElementById('db-preview-modal').classList.remove('open')">✕</button>
       </div>
-      <div id="db-preview-body" style="text-align:center; max-height:65dvh; overflow:auto; background:#0d0f12; padding:8px; border-radius:8px;"></div>
+      <div id="db-preview-info" style="font-size:0.84rem; color:#93c5fd;"></div>
+      <div id="db-preview-body" style="text-align:center; max-height:60dvh; overflow:auto; background:#0d0f12; padding:8px; border-radius:8px;"></div>
       <div class="modal-footer">
-        <button class="btn btn-primary" id="db-preview-add-btn">현재 날짜 콘티에 추가</button>
+        <button class="btn" id="db-preview-edit-btn">악보/정보 수정</button>
+        <button class="btn btn-primary" id="db-preview-add-btn">현재 콘티에 넣기</button>
         <button class="btn" onclick="document.getElementById('db-preview-modal').classList.remove('open')">닫기</button>
       </div>
     </div>
   </div>
 
-  <!-- 5. 공유/백업 보조 팝업 (시스템 공유 시트 미지원 또는 직접 가져오기용) -->
+  <!-- 5. 공유/백업 팝업 -->
   <div class="modal-backdrop" id="share-modal">
     <div class="modal">
       <div class="modal-header">
@@ -741,13 +792,12 @@
 
   <script>
     const TEAM_PASSCODE = "ch3";
-    const STORAGE_KEY = "worship_conti_suite_v2";
+    const STORAGE_KEY = "worship_conti_suite_v3";
 
-    // 전체 상태 구조
     let appState = {
       currentContiId: "conti_default",
-      contis: [],       // { id, date, title, songs: [], paneAssignments: ["","","",""], paneZooms: [1,1,1,1] }
-      sheetDatabase: [] // { dbId, title, key, memo, url, updatedAt }
+      contis: [],
+      sheetDatabase: []
     };
 
     let currentLayout = 4;
@@ -789,8 +839,18 @@
       return c;
     }
 
+    function normalizeTitle(title) {
+      return String(title || "").replace(/^\d+\.\s*/, "").trim();
+    }
+
+    function findSheetInDbByTitle(rawTitle) {
+      const clean = normalizeTitle(rawTitle).toLowerCase();
+      if (!clean) return null;
+      return appState.sheetDatabase.find(item => item.title.toLowerCase() === clean) || null;
+    }
+
     function loadAppState() {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("worship_conti_suite_v2");
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
@@ -802,14 +862,21 @@
         } catch (e) {}
       }
 
-      // 초기 기본 데이터
       const today = new Date().toISOString().slice(0, 10);
-      const initialSongs = [
-        { id: "s1", title: "1. 예배합니다", key: "G Key / 70 BPM", memo: "I - V - C - V - C - O", url: "" },
-        { id: "s2", title: "2. 빛으로 부르시네", key: "G Key / 76 BPM", memo: "I - V1 - V2 - C - B - C(2x)", url: "" },
-        { id: "s3", title: "3. 주님은 산 같아서", key: "A Key / 68 BPM", memo: "V - C - B - C - Tag", url: "" },
-        { id: "s4", title: "4. 은혜", key: "C Key / 66 BPM", memo: "V1 - V2 - C - B - C - O", url: "" }
+      const initialDb = [
+        { dbId: "db_1", title: "예배합니다", key: "G Key / 70 BPM", memo: "I - V - C - V - C - O", url: "", updatedAt: today },
+        { dbId: "db_2", title: "빛으로 부르시네", key: "G Key / 76 BPM", memo: "I - V1 - V2 - C - B - C(2x)", url: "", updatedAt: today },
+        { dbId: "db_3", title: "주님은 산 같아서", key: "A Key / 68 BPM", memo: "V - C - B - C - Tag", url: "", updatedAt: today },
+        { dbId: "db_4", title: "은혜", key: "C Key / 66 BPM", memo: "V1 - V2 - C - B - C - O", url: "", updatedAt: today }
       ];
+
+      const initialSongs = initialDb.map((d, idx) => ({
+        id: "s" + (idx + 1),
+        title: `${idx + 1}. ${d.title}`,
+        key: d.key,
+        memo: d.memo,
+        url: d.url
+      }));
 
       appState = {
         currentContiId: "conti_1",
@@ -823,14 +890,7 @@
             paneZooms: [1, 1, 1, 1]
           }
         ],
-        sheetDatabase: initialSongs.map(s => ({
-          dbId: "db_" + s.id,
-          title: s.title.replace(/^\d+\.\s*/, ""),
-          key: s.key,
-          memo: s.memo,
-          url: s.url,
-          updatedAt: today
-        }))
+        sheetDatabase: initialDb
       };
       saveAppState();
     }
@@ -843,13 +903,20 @@
       }
     }
 
-    // 악보 DB 자동 동기화
-    function upsertSheetDatabase(song) {
-      const cleanTitle = song.title.replace(/^\d+\.\s*/, "").trim();
+    function upsertSheetDatabase(song, explicitDbId = "") {
+      const cleanTitle = normalizeTitle(song.title);
       if (!cleanTitle) return;
-      const existingIdx = appState.sheetDatabase.findIndex(
-        item => item.title.toLowerCase() === cleanTitle.toLowerCase()
-      );
+
+      let existingIdx = -1;
+      if (explicitDbId) {
+        existingIdx = appState.sheetDatabase.findIndex(item => item.dbId === explicitDbId);
+      }
+      if (existingIdx === -1) {
+        existingIdx = appState.sheetDatabase.findIndex(
+          item => item.title.toLowerCase() === cleanTitle.toLowerCase()
+        );
+      }
+
       const record = {
         dbId: existingIdx !== -1 ? appState.sheetDatabase[existingIdx].dbId : "db_" + Date.now() + Math.random().toString(36).slice(2, 5),
         title: cleanTitle,
@@ -858,6 +925,7 @@
         url: song.url || "",
         updatedAt: new Date().toISOString().slice(0, 10)
       };
+
       if (existingIdx !== -1) {
         appState.sheetDatabase[existingIdx] = record;
       } else {
@@ -888,12 +956,12 @@
             ${song.key ? `<span class="conti-badge">${escapeHtml(song.key)}</span>` : ""}
           </div>
           <div class="conti-meta">
-            <span>${song.url ? "📄 악보 첨부됨" : "⚠️ 악보 미첨부"} · ${escapeHtml(song.memo || "메모 없음")}</span>
+            <span>${song.url ? "📄 악보 연동됨" : "⚠️ 악보 미등록"} · ${escapeHtml(song.memo || "송폼 없음")}</span>
           </div>
           <div class="conti-actions">
             <button onclick="moveSong(${idx}, -1)">▲</button>
             <button onclick="moveSong(${idx}, 1)">▼</button>
-            <button onclick="openSongModal('${song.id}')">악보수정/교체</button>
+            <button onclick="openSheetEditorModal('conti', '${song.id}')">악보/정보수정</button>
             <button onclick="deleteSong('${song.id}')">삭제</button>
           </div>
         `;
@@ -905,7 +973,6 @@
       const container = document.getElementById("grid-container");
       container.className = `grid-container layout-${currentLayout}`;
 
-      // 곡 수가 4곡을 넘으면 슬롯도 최소 곡 수만큼 자동 확장
       while (conti.paneAssignments.length < Math.max(4, conti.songs.length)) {
         conti.paneAssignments.push("");
         conti.paneZooms.push(1);
@@ -936,8 +1003,8 @@
             <div class="empty-pane">
               <strong>${escapeHtml(song.title)}</strong><br>
               <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
-              송폼: ${escapeHtml(song.memo || "메모 없음")}<br><br>
-              <button class="btn btn-primary" onclick="openSongModal('${song.id}')">악보 이미지 첨부하기</button>
+              송폼: ${escapeHtml(song.memo || "송폼 메모 없음")}<br><br>
+              <button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 등록하기</button>
             </div>
           `;
         } else {
@@ -1037,37 +1104,148 @@
       document.getElementById("sidebar").classList.toggle("collapsed");
     }
 
-    /* 곡 추가 및 악보 수정/재첨부 */
-    function openSongModal(songId = "") {
+    /* ============================================================
+       1-A. 콘티 전용 간편 곡 추가 (제목만 입력 -> DB 악보/코드/송폼 자동 입력)
+       ============================================================ */
+    function openQuickContiModal() {
+      const datalist = document.getElementById("db-title-datalist");
+      datalist.innerHTML = "";
+      appState.sheetDatabase.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.title;
+        datalist.appendChild(opt);
+      });
+
+      document.getElementById("quick-conti-title").value = "";
+      document.getElementById("quick-match-preview").innerHTML = "";
+      document.getElementById("quick-conti-modal").classList.add("open");
+      setTimeout(() => document.getElementById("quick-conti-title").focus(), 60);
+    }
+
+    function closeQuickContiModal() {
+      document.getElementById("quick-conti-modal").classList.remove("open");
+    }
+
+    function handleQuickTitleInput(val) {
+      const box = document.getElementById("quick-match-preview");
+      const trimmed = normalizeTitle(val);
+      if (!trimmed) {
+        box.innerHTML = "";
+        return;
+      }
+
+      const matched = findSheetInDbByTitle(trimmed);
+      if (matched) {
+        box.innerHTML = `
+          <div class="auto-match-card">
+            <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">✅ 악보 DB에서 곡 정보를 찾았습니다!</div>
+            <div><strong>코드/템포:</strong> ${escapeHtml(matched.key || "미입력")}</div>
+            <div><strong>송폼 메모:</strong> ${escapeHtml(matched.memo || "미입력")}</div>
+            <div><strong>악보 상태:</strong> ${matched.url ? "📄 악보 이미지 자동 첨부됨" : "⚠️ 악보 이미지 없음"}</div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div style="font-size:0.8rem; color:var(--text-muted); padding:6px 2px;">
+            ℹ️ 악보 DB에 없는 새 제목입니다. 콘티에 먼저 추가되며, <strong>악보 DB</strong>에서 코드·송폼·악보를 등록할 수 있습니다.
+          </div>
+        `;
+      }
+    }
+
+    function addSongToContiByTitle() {
+      const rawInput = document.getElementById("quick-conti-title").value.trim();
+      const cleanTitle = normalizeTitle(rawInput);
+      if (!cleanTitle) {
+        alert("콘티에 추가할 곡 제목을 입력해 주세요.");
+        return;
+      }
+
       const conti = getCurrentConti();
+      const matched = findSheetInDbByTitle(cleanTitle);
+      const orderPrefix = `${conti.songs.length + 1}. `;
+      const newId = "song_" + Date.now();
+
+      const newSong = {
+        id: newId,
+        title: orderPrefix + (matched ? matched.title : cleanTitle),
+        key: matched ? matched.key : "",
+        memo: matched ? matched.memo : "",
+        url: matched ? matched.url : ""
+      };
+
+      conti.songs.push(newSong);
+
+      const emptySlot = conti.paneAssignments.findIndex(v => !v);
+      if (emptySlot !== -1) {
+        conti.paneAssignments[emptySlot] = newId;
+      } else {
+        conti.paneAssignments.push(newId);
+        conti.paneZooms.push(1);
+      }
+
+      if (!matched) {
+        upsertSheetDatabase(newSong);
+      }
+
+      saveAppState();
+      renderAll();
+      closeQuickContiModal();
+      showToast(matched
+        ? `'${matched.title}'의 악보와 코드·송폼이 자동 입력되었습니다.`
+        : `'${cleanTitle}' 곡이 콘티에 추가되었습니다.`
+      );
+    }
+
+    /* ============================================================
+       1-B. 악보 등록 및 수정 (제목, 코드, 송폼, 악보 첨부/재첨부)
+       ============================================================ */
+    function openSheetEditorModal(mode = "db", targetId = "") {
+      document.getElementById("editor-mode").value = mode;
       tempImageDataUrl = "";
       document.getElementById("input-file").value = "";
 
-      if (songId) {
-        const song = conti.songs.find(s => s.id === songId);
+      if (mode === "db") {
+        if (targetId) {
+          const item = appState.sheetDatabase.find(d => d.dbId === targetId);
+          if (!item) return;
+          document.getElementById("sheet-editor-title").textContent = "악보 수정 (제목 · 코드 · 송폼 · 악보)";
+          document.getElementById("sheet-editor-save-btn").textContent = "악보 수정 저장";
+          document.getElementById("editor-target-id").value = item.dbId;
+          document.getElementById("input-title").value = item.title;
+          document.getElementById("input-key").value = item.key || "";
+          document.getElementById("input-memo").value = item.memo || "";
+          document.getElementById("input-url").value = item.url.startsWith("data:") ? "" : item.url;
+          tempImageDataUrl = item.url || "";
+        } else {
+          document.getElementById("sheet-editor-title").textContent = "새 악보 등록 (제목 · 코드 · 송폼 · 악보)";
+          document.getElementById("sheet-editor-save-btn").textContent = "악보 DB에 저장";
+          document.getElementById("editor-target-id").value = "";
+          document.getElementById("input-title").value = "";
+          document.getElementById("input-key").value = "";
+          document.getElementById("input-memo").value = "";
+          document.getElementById("input-url").value = "";
+        }
+      } else {
+        const conti = getCurrentConti();
+        const song = conti.songs.find(s => s.id === targetId);
         if (!song) return;
-        document.getElementById("song-modal-title").textContent = "곡 정보 및 악보 수정/재첨부";
-        document.getElementById("edit-song-id").value = song.id;
+        document.getElementById("sheet-editor-title").textContent = "곡 정보 및 악보 수정/재첨부";
+        document.getElementById("sheet-editor-save-btn").textContent = "저장 및 악보 DB 반영";
+        document.getElementById("editor-target-id").value = song.id;
         document.getElementById("input-title").value = song.title;
         document.getElementById("input-key").value = song.key || "";
         document.getElementById("input-memo").value = song.memo || "";
         document.getElementById("input-url").value = song.url.startsWith("data:") ? "" : song.url;
         tempImageDataUrl = song.url || "";
-      } else {
-        document.getElementById("song-modal-title").textContent = "새 콘티 곡 추가";
-        document.getElementById("edit-song-id").value = "";
-        document.getElementById("input-title").value = "";
-        document.getElementById("input-key").value = "";
-        document.getElementById("input-memo").value = "";
-        document.getElementById("input-url").value = "";
       }
 
       updatePreviewBox();
-      document.getElementById("song-modal").classList.add("open");
+      document.getElementById("sheet-editor-modal").classList.add("open");
     }
 
-    function closeSongModal() {
-      document.getElementById("song-modal").classList.remove("open");
+    function closeSheetEditorModal() {
+      document.getElementById("sheet-editor-modal").classList.remove("open");
     }
 
     function handleLocalImage(event) {
@@ -1097,7 +1275,7 @@
     function updatePreviewBox() {
       const box = document.getElementById("sheet-preview-box");
       if (!tempImageDataUrl) {
-        box.innerHTML = `<div style="font-size:0.8rem; color:var(--text-muted);">현재 첨부된 악보가 없습니다. 아래에서 새 파일을 선택하세요.</div>`;
+        box.innerHTML = `<div style="font-size:0.8rem; color:var(--text-muted);">현재 첨부된 악보가 없습니다. 아래에서 새 악보 이미지를 첨부하세요.</div>`;
         return;
       }
       const isPdf = tempImageDataUrl.toLowerCase().includes(".pdf");
@@ -1106,9 +1284,9 @@
         : `<img src="${escapeHtml(tempImageDataUrl)}" alt="미리보기" /><br><button type="button" class="btn" onclick="clearAttachedSheet()">기존 악보 제거</button>`;
     }
 
-    function saveSong() {
-      const conti = getCurrentConti();
-      const id = document.getElementById("edit-song-id").value;
+    function saveSheetEditor() {
+      const mode = document.getElementById("editor-mode").value;
+      const id = document.getElementById("editor-target-id").value;
       const title = document.getElementById("input-title").value.trim();
       const key = document.getElementById("input-key").value.trim();
       const memo = document.getElementById("input-memo").value.trim();
@@ -1120,32 +1298,39 @@
         return;
       }
 
-      let savedObj;
-      if (id) {
-        const idx = conti.songs.findIndex(s => s.id === id);
-        if (idx !== -1) {
-          conti.songs[idx] = { ...conti.songs[idx], title, key, memo, url: finalUrl };
-          savedObj = conti.songs[idx];
-        }
-      } else {
-        const newId = "song_" + Date.now();
-        savedObj = { id: newId, title, key, memo, url: finalUrl };
-        conti.songs.push(savedObj);
+      if (mode === "db") {
+        upsertSheetDatabase({ title, key, memo, url: finalUrl }, id);
+        // 현재 콘티에도 같은 제목의 곡이 있다면 최신 악보/코드/송폼 자동 동기화
+        const cleanTitle = normalizeTitle(title).toLowerCase();
+        appState.contis.forEach(c => {
+          c.songs.forEach(s => {
+            if (normalizeTitle(s.title).toLowerCase() === cleanTitle) {
+              s.key = key;
+              s.memo = memo;
+              s.url = finalUrl;
+            }
+          });
+        });
 
-        const emptySlot = conti.paneAssignments.findIndex(v => !v);
-        if (emptySlot !== -1) {
-          conti.paneAssignments[emptySlot] = newId;
-        } else {
-          conti.paneAssignments.push(newId);
-          conti.paneZooms.push(1);
-        }
+        saveAppState();
+        renderDbList();
+        renderAll();
+        closeSheetEditorModal();
+        showToast("악보 DB에 저장되었습니다.");
+        return;
       }
 
-      if (savedObj) upsertSheetDatabase(savedObj);
+      const conti = getCurrentConti();
+      const idx = conti.songs.findIndex(s => s.id === id);
+      if (idx !== -1) {
+        conti.songs[idx] = { ...conti.songs[idx], title, key, memo, url: finalUrl };
+        upsertSheetDatabase(conti.songs[idx]);
+      }
+
       saveAppState();
       renderAll();
-      closeSongModal();
-      showToast("저장 및 악보 DB 등록이 완료되었습니다.");
+      closeSheetEditorModal();
+      showToast("곡 정보 및 악보가 수정되었습니다.");
     }
 
     function deleteSong(id) {
@@ -1188,7 +1373,7 @@
         const card = document.createElement("div");
         card.className = `list-card ${isCurrent ? "active-date" : ""}`;
         card.innerHTML = `
-          <div class="list-card-info" style="cursor:pointer; flex:1;" onclick="selectDateConti('${c.id}')">
+          <div class="list-card-info" style="cursor:pointer;" onclick="selectDateConti('${c.id}')">
             <div class="list-card-title">${escapeHtml(c.date)} · ${escapeHtml(c.title)}</div>
             <div class="list-card-sub">총 ${c.songs.length}곡 ${isCurrent ? "(현재 열림)" : ""}</div>
           </div>
@@ -1261,7 +1446,7 @@
       renderAll();
     }
 
-    /* 악보 데이터베이스(DB) 검색 */
+    /* 악보 데이터베이스(DB) 검색, 열람, 수정, 삭제 */
     function openDbModal() {
       document.getElementById("db-search-input").value = "";
       renderDbList();
@@ -1279,11 +1464,12 @@
 
       const filtered = appState.sheetDatabase.filter(item =>
         item.title.toLowerCase().includes(keyword) ||
-        (item.key && item.key.toLowerCase().includes(keyword))
+        (item.key && item.key.toLowerCase().includes(keyword)) ||
+        (item.memo && item.memo.toLowerCase().includes(keyword))
       );
 
       if (filtered.length === 0) {
-        listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:20px; font-size:0.85rem;">검색된 악보가 없습니다.</div>`;
+        listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:24px; font-size:0.85rem;">검색된 악보가 없습니다.<br>우측 상단 <strong>+ 새 악보 등록</strong> 버튼을 눌러 제목·코드·송폼·악보를 등록하세요.</div>`;
         return;
       }
 
@@ -1293,15 +1479,25 @@
         card.innerHTML = `
           <div class="list-card-info">
             <div class="list-card-title">${escapeHtml(item.title)} ${item.key ? `<span class="conti-badge">${escapeHtml(item.key)}</span>` : ""}</div>
-            <div class="list-card-sub">${item.url ? "📄 악보 보유" : "메모만 있음"} · 수정일 ${item.updatedAt || ""}</div>
+            <div class="list-card-sub">${item.url ? "📄 악보 있음" : "⚠️ 악보 미첨부"} · 송폼: ${escapeHtml(item.memo || "-")}</div>
           </div>
-          <div style="display:flex; gap:4px;">
-            <button class="btn" onclick="previewDbSheet('${item.dbId}')">악보보기</button>
-            <button class="btn btn-primary" onclick="addDbSheetToConti('${item.dbId}')">+ 콘티추가</button>
+          <div class="db-card-actions">
+            <button class="btn" onclick="previewDbSheet('${item.dbId}')">보기</button>
+            <button class="btn" onclick="openSheetEditorModal('db', '${item.dbId}')">수정</button>
+            <button class="btn btn-primary" onclick="addDbSheetToConti('${item.dbId}')">+ 콘티넣기</button>
+            <button class="btn" onclick="deleteDbSheet('${item.dbId}')" title="DB에서 삭제">삭제</button>
           </div>
         `;
         listEl.appendChild(card);
       });
+    }
+
+    function deleteDbSheet(dbId) {
+      if (!confirm("이 악보를 데이터베이스에서 영구 삭제할까요?")) return;
+      appState.sheetDatabase = appState.sheetDatabase.filter(d => d.dbId !== dbId);
+      saveAppState();
+      renderDbList();
+      showToast("악보 DB에서 삭제되었습니다.");
     }
 
     function previewDbSheet(dbId) {
@@ -1309,16 +1505,20 @@
       if (!item) return;
 
       document.getElementById("db-preview-title").textContent = `${item.title} ${item.key ? `(${item.key})` : ""}`;
+      document.getElementById("db-preview-info").textContent = `송폼 메모: ${item.memo || "없음"}`;
       const body = document.getElementById("db-preview-body");
 
       if (!item.url) {
-        body.innerHTML = `<div style="padding:30px; color:var(--text-muted);">등록된 악보 이미지가 없습니다.<br>송폼 메모: ${escapeHtml(item.memo || "없음")}</div>`;
+        body.innerHTML = `<div style="padding:30px; color:var(--text-muted);">등록된 악보 이미지가 없습니다.</div>`;
       } else {
         body.innerHTML = `<img src="${escapeHtml(item.url)}" style="max-width:100%; height:auto; border-radius:4px;" />`;
       }
 
-      const addBtn = document.getElementById("db-preview-add-btn");
-      addBtn.onclick = () => {
+      document.getElementById("db-preview-edit-btn").onclick = () => {
+        document.getElementById("db-preview-modal").classList.remove("open");
+        openSheetEditorModal("db", dbId);
+      };
+      document.getElementById("db-preview-add-btn").onclick = () => {
         addDbSheetToConti(dbId);
         document.getElementById("db-preview-modal").classList.remove("open");
       };
@@ -1377,9 +1577,7 @@
             title: `${conti.date} ${conti.title}`,
             text: summaryText
           });
-        } catch (err) {
-          // 사용자가 공유 창을 닫은 경우 무시
-        }
+        } catch (err) {}
       } else {
         showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 옵션을 이용해 주세요.");
       }
