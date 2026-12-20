@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>찬양팀 콘티 & 멀티 악보 뷰어</title>
+  <title>호산나 초등3부 찬양팀</title>
   <style>
     :root {
       --bg-color: #111317;
@@ -53,36 +53,54 @@
       border-radius: 16px;
       padding: 28px 24px;
       width: 100%;
-      max-width: 360px;
+      max-width: 370px;
       text-align: center;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
 
     .lock-box h2 {
-      font-size: 1.25rem;
+      font-size: 1.3rem;
       margin-bottom: 8px;
+      color: #ffffff;
     }
 
     .lock-box p {
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: var(--text-muted);
       margin-bottom: 18px;
       line-height: 1.5;
     }
 
-    .lock-box input {
+    .pw-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .pw-input-wrap input {
       width: 100%;
-      padding: 12px;
+      padding: 12px 42px 12px 12px;
       border-radius: 8px;
       border: 1px solid var(--border-color);
       background: #111317;
       color: var(--text-main);
       font-size: 1rem;
       text-align: center;
-      margin-bottom: 12px;
     }
 
-    .lock-box button {
+    .pw-toggle-btn {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      padding: 6px;
+    }
+
+    .lock-submit-btn {
       width: 100%;
       padding: 12px;
       border-radius: 8px;
@@ -121,12 +139,18 @@
       flex-wrap: wrap;
     }
 
+    .team-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-right: 4px;
+    }
+
     .role-badge {
       padding: 4px 8px;
       border-radius: 6px;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 700;
-      letter-spacing: -0.2px;
     }
 
     .role-badge.leader {
@@ -147,7 +171,7 @@
       color: #93c5fd;
       padding: 6px 10px;
       border-radius: 6px;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
@@ -197,6 +221,17 @@
       border-color: #10b981;
       color: #ecfdf5;
       font-weight: 600;
+    }
+
+    button.btn-logout {
+      background: #3f1d24;
+      border-color: #ef4444;
+      color: #fecaca;
+      font-weight: 600;
+    }
+
+    button.btn-logout:hover {
+      background: #5b232e;
     }
 
     /* 리더 전용 요소 제어: 팀원 로그인 시 자동 숨김 */
@@ -611,14 +646,17 @@
   <!-- 잠금 화면 (팀원: ch3 / 리더: ch3*) -->
   <div id="lock-screen">
     <div class="lock-box">
-      <h2>찬양팀 콘티 & 악보 뷰어</h2>
+      <h2>호산나 초등3부 찬양팀</h2>
       <p>
         팀원 비밀번호는 <strong>콘티·악보 열람</strong>이 가능하며,<br>
         리더 비밀번호는 <strong>모든 편집 및 DB 관리</strong>가 가능합니다.
       </p>
-      <input type="password" id="passcode-input" placeholder="비밀번호 입력" onkeyup="if(event.key==='Enter') checkPasscode()" />
-      <button onclick="checkPasscode()">입장하기</button>
-      <div id="lock-error">비밀번호가 일치하지 않습니다.</div>
+      <div class="pw-input-wrap">
+        <input type="password" id="passcode-input" placeholder="비밀번호 입력" autocomplete="off" autocapitalize="none" onkeyup="if(event.key==='Enter') checkPasscode()" />
+        <button type="button" class="pw-toggle-btn" onclick="togglePasscodeVisibility()" title="비밀번호 보기/숨기기">👁</button>
+      </div>
+      <button type="button" class="lock-submit-btn" onclick="checkPasscode()">로그인</button>
+      <div id="lock-error">비밀번호가 일치하지 않습니다. 다시 확인해 주세요.</div>
     </div>
   </div>
 
@@ -626,6 +664,7 @@
   <header>
     <div class="header-left">
       <button class="btn" onclick="toggleSidebar()">☰ 콘티목록</button>
+      <span class="team-title">호산나 초등3부 찬양팀</span>
       <button class="date-badge-btn" onclick="openDateArchiveModal()" title="날짜별 콘티 선택">
         📅 <span id="current-date-label">2026-12-20 주일예배</span> ▾
       </button>
@@ -639,7 +678,7 @@
       <button class="btn" onclick="openDbModal()">🔍 악보 DB</button>
       <button class="btn btn-primary leader-only" onclick="openQuickContiModal()">+ 콘티 곡 추가</button>
       <button class="btn btn-success leader-only" onclick="handleAutoSaveAndShare()">📤 공유/백업</button>
-      <button class="btn" onclick="logoutRole()" title="비밀번호 다시 입력">🔒 전환</button>
+      <button class="btn btn-logout" onclick="logoutRole()">🚪 로그아웃</button>
     </div>
   </header>
 
@@ -739,7 +778,7 @@
     </div>
   </div>
 
-  <!-- 2. 날짜별 콘티 관리 아카이브 모달 (팀원: 열람만 / 리더: 생성·복제·삭제 가능) -->
+  <!-- 2. 날짜별 콘티 관리 아카이브 모달 -->
   <div class="modal-backdrop" id="date-modal">
     <div class="modal">
       <div class="modal-header">
@@ -755,7 +794,7 @@
     </div>
   </div>
 
-  <!-- 3. 악보 데이터베이스(DB) 모달 (팀원: 검색 및 보기만 / 리더: 등록·수정·삭제·콘티넣기 가능) -->
+  <!-- 3. 악보 데이터베이스(DB) 모달 -->
   <div class="modal-backdrop" id="db-modal">
     <div class="modal" style="max-width:560px;">
       <div class="modal-header">
@@ -821,9 +860,10 @@
   <script>
     const MEMBER_PASSCODE = "ch3";
     const LEADER_PASSCODE = "ch3*";
+    const SESSION_ROLE_KEY = "hosanna_ch3_role";
     const STORAGE_KEY = "worship_conti_suite_v3";
 
-    let currentRole = "member"; // "member" | "leader"
+    let currentRole = "member";
     let appState = {
       currentContiId: "conti_default",
       contis: [],
@@ -834,10 +874,12 @@
     let tempImageDataUrl = "";
 
     window.addEventListener("DOMContentLoaded", () => {
-      const savedRole = sessionStorage.getItem("worship_user_role");
+      const savedRole = sessionStorage.getItem(SESSION_ROLE_KEY);
       if (savedRole === "leader" || savedRole === "member") {
         applyRole(savedRole);
         document.getElementById("lock-screen").style.display = "none";
+      } else {
+        document.getElementById("lock-screen").style.display = "flex";
       }
       document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
       loadAppState();
@@ -850,6 +892,11 @@
       el.style.display = "block";
       clearTimeout(el._timer);
       el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function togglePasscodeVisibility() {
+      const input = document.getElementById("passcode-input");
+      input.type = input.type === "password" ? "text" : "password";
     }
 
     function applyRole(role) {
@@ -868,31 +915,38 @@
     }
 
     function checkPasscode() {
-      const input = document.getElementById("passcode-input").value.trim();
-      if (input === LEADER_PASSCODE) {
-        sessionStorage.setItem("worship_user_role", "leader");
+      const rawInput = document.getElementById("passcode-input").value;
+      const cleaned = rawInput.replace(/\s+/g, "").toLowerCase();
+
+      if (cleaned === LEADER_PASSCODE) {
+        sessionStorage.setItem(SESSION_ROLE_KEY, "leader");
         applyRole("leader");
         document.getElementById("lock-screen").style.display = "none";
         document.getElementById("lock-error").style.display = "none";
         renderAll();
-        showToast("리더 권한(전체 관리)으로 로그인되었습니다.");
-      } else if (input === MEMBER_PASSCODE) {
-        sessionStorage.setItem("worship_user_role", "member");
+        showToast("리더 관리 모드로 로그인되었습니다.");
+      } else if (cleaned === MEMBER_PASSCODE) {
+        sessionStorage.setItem(SESSION_ROLE_KEY, "member");
         applyRole("member");
         document.getElementById("lock-screen").style.display = "none";
         document.getElementById("lock-error").style.display = "none";
         renderAll();
-        showToast("팀원 권한(콘티·악보 열람 전용)으로 로그인되었습니다.");
+        showToast("팀원 열람 모드로 로그인되었습니다.");
       } else {
         document.getElementById("lock-error").style.display = "block";
       }
     }
 
     function logoutRole() {
-      sessionStorage.removeItem("worship_user_role");
-      document.getElementById("passcode-input").value = "";
+      sessionStorage.removeItem(SESSION_ROLE_KEY);
+      currentRole = "member";
+      applyRole("member");
+      const input = document.getElementById("passcode-input");
+      input.value = "";
+      input.type = "password";
       document.getElementById("lock-error").style.display = "none";
       document.getElementById("lock-screen").style.display = "flex";
+      setTimeout(() => input.focus(), 60);
     }
 
     function requireLeader() {
@@ -1660,7 +1714,7 @@
       if (!requireLeader()) return;
       const conti = getCurrentConti();
       const jsonStr = JSON.stringify(appState);
-      const summaryText = `[찬양팀 콘티 공유] ${conti.date} ${conti.title}\n` +
+      const summaryText = `[호산나 초등3부 찬양팀 콘티] ${conti.date} ${conti.title}\n` +
         conti.songs.map((s, i) => `${i + 1}. ${s.title} (${s.key || "-"})`).join("\n") +
         `\n\n--- 백업 데이터(앱 내 붙여넣기용) ---\n${jsonStr}`;
 
@@ -1688,7 +1742,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `worship_conti_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `hosanna_ch3_conti_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     }
