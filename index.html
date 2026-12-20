@@ -179,7 +179,7 @@
       gap: 5px;
     }
 
-    button.btn {
+    button.btn, a.btn {
       background: #272b34;
       color: var(--text-main);
       border: 1px solid var(--border-color);
@@ -192,9 +192,10 @@
       gap: 4px;
       transition: background 0.15s;
       white-space: nowrap;
+      text-decoration: none;
     }
 
-    button.btn:hover {
+    button.btn:hover, a.btn:hover {
       background: #333945;
     }
 
@@ -221,6 +222,17 @@
       border-color: #10b981;
       color: #ecfdf5;
       font-weight: 600;
+    }
+
+    button.btn-video, a.btn-video {
+      background: #3b1820;
+      border-color: #e11d48;
+      color: #fda4af;
+      font-weight: 600;
+    }
+
+    button.btn-video:hover, a.btn-video:hover {
+      background: #4c1d28;
     }
 
     button.btn-logout {
@@ -327,6 +339,24 @@
       color: var(--text-muted);
     }
 
+    .conti-video-row {
+      margin-top: 2px;
+    }
+
+    .conti-video-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.74rem;
+      color: #fda4af;
+      background: rgba(225, 29, 72, 0.14);
+      border: 1px solid rgba(225, 29, 72, 0.45);
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
     .conti-actions {
       display: flex;
       gap: 4px;
@@ -422,7 +452,7 @@
       font-size: 0.75rem;
     }
 
-    /* 기본 창 맞춤 뷰어 (100% 배율일 때 창 크기에 맞춰 전체 악보 표시) */
+    /* 기본 창 맞춤 뷰어 */
     .pane-body {
       flex: 1;
       overflow: auto;
@@ -734,7 +764,7 @@
         <button class="btn" onclick="closeQuickContiModal()">✕</button>
       </div>
       <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.4;">
-        곡 제목만 입력하거나 목록에서 고르면, 악보 DB에 저장된 <strong>악보 이미지·코드·송폼 메모</strong>가 자동으로 함께 들어갑니다.
+        곡 제목만 입력하거나 목록에서 고르면, 악보 DB에 저장된 <strong>악보 이미지·코드·송폼·찬양 영상 링크</strong>가 자동으로 함께 들어갑니다.
       </p>
       <div class="form-group">
         <label>곡 제목 입력 또는 선택 *</label>
@@ -753,7 +783,7 @@
   <div class="modal-backdrop" id="sheet-editor-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3 id="sheet-editor-title">악보 등록 (제목 · 코드 · 송폼 · 악보)</h3>
+        <h3 id="sheet-editor-title">악보 등록 (제목 · 코드 · 송폼 · 영상 · 악보)</h3>
         <button class="btn" onclick="closeSheetEditorModal()">✕</button>
       </div>
       <input type="hidden" id="editor-mode" value="db" />
@@ -770,6 +800,10 @@
       <div class="form-group">
         <label>송폼 (Song Form) 및 인도자 메모</label>
         <input type="text" id="input-memo" placeholder="예: I - V1 - V2 - C - B - C(2x) - O" />
+      </div>
+      <div class="form-group">
+        <label>찬양 영상 링크 (YouTube 등 URL)</label>
+        <input type="url" id="input-video-url" placeholder="https://youtu.be/... 또는 https://www.youtube.com/watch?v=..." />
       </div>
 
       <div class="form-group">
@@ -836,7 +870,7 @@
         <h3 id="db-preview-title">악보 미리보기</h3>
         <button class="btn" onclick="document.getElementById('db-preview-modal').classList.remove('open')">✕</button>
       </div>
-      <div id="db-preview-info" style="font-size:0.84rem; color:#93c5fd;"></div>
+      <div id="db-preview-info" style="font-size:0.84rem; color:#93c5fd; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"></div>
       <div id="db-preview-body" style="text-align:center; max-height:60dvh; overflow:auto; background:#0d0f12; padding:8px; border-radius:8px;"></div>
       <div class="modal-footer">
         <button class="btn leader-only" id="db-preview-edit-btn">악보/정보 수정</button>
@@ -919,6 +953,12 @@
       el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
     }
 
+    function closeAllModals() {
+      document.querySelectorAll(".modal-backdrop").forEach(el => {
+        el.classList.remove("open");
+      });
+    }
+
     function togglePasscodeVisibility() {
       const input = document.getElementById("passcode-input");
       input.type = input.type === "password" ? "text" : "password";
@@ -963,6 +1003,7 @@
     }
 
     function logoutRole() {
+      closeAllModals();
       sessionStorage.removeItem(SESSION_ROLE_KEY);
       currentRole = "member";
       applyRole("member");
@@ -995,6 +1036,13 @@
       return String(title || "").replace(/^\d+\.\s*/, "").trim();
     }
 
+    function sanitizeUrl(url) {
+      const trimmed = String(url || "").trim();
+      if (!trimmed) return "";
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      return "https://" + trimmed;
+    }
+
     function findSheetInDbByTitle(rawTitle) {
       const clean = normalizeTitle(rawTitle).toLowerCase();
       if (!clean) return null;
@@ -1016,17 +1064,18 @@
 
       const today = new Date().toISOString().slice(0, 10);
       const initialDb = [
-        { dbId: "db_1", title: "예배합니다", key: "G Key / 70 BPM", memo: "I - V - C - V - C - O", url: "", updatedAt: today },
-        { dbId: "db_2", title: "빛으로 부르시네", key: "G Key / 76 BPM", memo: "I - V1 - V2 - C - B - C(2x)", url: "", updatedAt: today },
-        { dbId: "db_3", title: "주님은 산 같아서", key: "A Key / 68 BPM", memo: "V - C - B - C - Tag", url: "", updatedAt: today },
-        { dbId: "db_4", title: "은혜", key: "C Key / 66 BPM", memo: "V1 - V2 - C - B - C - O", url: "", updatedAt: today }
+        { dbId: "db_1", title: "예배합니다", key: "G Key / 70 BPM", memo: "I - V - C - V - C - O", videoUrl: "", url: "", updatedAt: today },
+        { dbId: "db_2", title: "빛으로 부르시네", key: "G Key / 76 BPM", memo: "I - V1 - V2 - C - B - C(2x)", videoUrl: "", url: "", updatedAt: today },
+        { dbId: "db_3", title: "주님은 산 같아서", key: "A Key / 68 BPM", memo: "V - C - B - C - Tag", videoUrl: "", url: "", updatedAt: today },
+        { dbId: "db_4", title: "은혜", key: "C Key / 66 BPM", memo: "V1 - V2 - C - B - C - O", videoUrl: "", url: "", updatedAt: today }
       ];
 
       const initialSongs = initialDb.map((d, idx) => ({
         id: "s" + (idx + 1),
-        title: `${idx + 1}. ${d.title}`,
+        title: d.title,
         key: d.key,
         memo: d.memo,
+        videoUrl: d.videoUrl,
         url: d.url
       }));
 
@@ -1074,6 +1123,7 @@
         title: cleanTitle,
         key: song.key || "",
         memo: song.memo || "",
+        videoUrl: song.videoUrl || "",
         url: song.url || "",
         updatedAt: new Date().toISOString().slice(0, 10)
       };
@@ -1104,6 +1154,10 @@
       conti.songs.forEach((song, idx) => {
         const cleanTitle = normalizeTitle(song.title);
         const displayTitle = `${idx + 1}. ${cleanTitle}`;
+        const videoLinkHtml = song.videoUrl
+          ? `<div class="conti-video-row"><a class="conti-video-link" href="${escapeHtml(song.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 찬양 영상 보기</a></div>`
+          : "";
+
         const div = document.createElement("div");
         div.className = "conti-item";
         div.innerHTML = `
@@ -1114,6 +1168,7 @@
           <div class="conti-meta">
             <span>${song.url ? "📄 악보 등록됨" : "악보 미등록"} · ${escapeHtml(song.memo || "송폼 없음")}</span>
           </div>
+          ${videoLinkHtml}
           ${isLeader ? `
           <div class="conti-actions">
             <button onclick="moveSong(${idx}, -1)">▲</button>
@@ -1157,6 +1212,10 @@
           optionsHtml += `<option value="${s.id}" ${s.id === songId ? "selected" : ""}>${escapeHtml(optLabel)}</option>`;
         });
 
+        const videoBtnHtml = (song && song.videoUrl)
+          ? `<a class="btn btn-video" href="${escapeHtml(song.videoUrl)}" target="_blank" rel="noopener noreferrer" title="찬양 영상 열기">▶ 영상</a>`
+          : "";
+
         let bodyHtml = "";
         if (!song) {
           bodyHtml = `<div class="empty-pane">상단 목록에서<br>슬롯 ${i + 1}에 띄울 곡을 선택하세요.</div>`;
@@ -1167,6 +1226,7 @@
               <strong>${escapeHtml(cleanTitle)}</strong><br>
               <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
               송폼: ${escapeHtml(song.memo || "송폼 메모 없음")}<br><br>
+              ${song.videoUrl ? `<a class="btn btn-video" style="margin-bottom:8px;" href="${escapeHtml(song.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 찬양 영상 보기</a><br>` : ""}
               ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 등록하기</button>` : `<span style="font-size:0.78rem;">(리더가 아직 악보 이미지를 첨부하지 않았습니다)</span>`}
             </div>
           `;
@@ -1175,10 +1235,8 @@
           if (isPdf) {
             bodyHtml = `<iframe src="${escapeHtml(song.url)}"></iframe>`;
           } else if (!isZoomed) {
-            // 기본 배율(1.0): 창 너비/높이에 맞춰 한눈에 다 보이도록 맞춤
             bodyHtml = `<img class="fit-sheet" src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" />`;
           } else {
-            // 확대 시: 창 크기를 기준으로 비율 확대하며 스크롤 이동 가능
             const widthPct = Math.round(zoom * 100);
             bodyHtml = `<img class="zoomed-sheet" src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" style="width: ${widthPct}%;" />`;
           }
@@ -1188,6 +1246,7 @@
           <div class="pane-header">
             <select onchange="assignSongToPane(${i}, this.value)">${optionsHtml}</select>
             <div class="pane-tools">
+              ${videoBtnHtml}
               <button class="btn" onclick="zoomPane(${i}, -0.25)" title="축소/창맞춤">-</button>
               <button class="btn" onclick="resetPaneZoom(${i})" title="기본 창 맞춤">${Math.round(zoom * 100)}%</button>
               <button class="btn" onclick="zoomPane(${i}, 0.25)" title="확대">+</button>
@@ -1285,6 +1344,7 @@
     /* 1-A. 리더 전용: 콘티 간편 곡 추가 */
     function openQuickContiModal() {
       if (!requireLeader()) return;
+      closeAllModals();
       const datalist = document.getElementById("db-title-datalist");
       datalist.innerHTML = "";
       appState.sheetDatabase.forEach(item => {
@@ -1318,13 +1378,14 @@
             <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">✅ 악보 DB에서 곡 정보를 찾았습니다!</div>
             <div><strong>코드/템포:</strong> ${escapeHtml(matched.key || "미입력")}</div>
             <div><strong>송폼 메모:</strong> ${escapeHtml(matched.memo || "미입력")}</div>
+            <div><strong>찬양 영상:</strong> ${matched.videoUrl ? "▶ 영상 링크 자동 연결됨" : "미등록"}</div>
             <div><strong>악보 상태:</strong> ${matched.url ? "📄 악보 이미지 자동 첨부됨" : "⚠️ 악보 이미지 없음"}</div>
           </div>
         `;
       } else {
         box.innerHTML = `
           <div style="font-size:0.8rem; color:var(--text-muted); padding:6px 2px;">
-            ℹ️ 악보 DB에 없는 새 제목입니다. 콘티에 먼저 추가되며, <strong>악보 DB</strong>에서 코드·송폼·악보를 등록할 수 있습니다.
+            ℹ️ 악보 DB에 없는 새 제목입니다. 콘티에 먼저 추가되며, <strong>악보 DB</strong>에서 코드·송폼·영상·악보를 등록할 수 있습니다.
           </div>
         `;
       }
@@ -1348,6 +1409,7 @@
         title: matched ? matched.title : cleanTitle,
         key: matched ? matched.key : "",
         memo: matched ? matched.memo : "",
+        videoUrl: matched ? (matched.videoUrl || "") : "",
         url: matched ? matched.url : ""
       };
 
@@ -1370,7 +1432,7 @@
       renderAll();
       closeQuickContiModal();
       showToast(matched
-        ? `'${matched.title}'의 악보와 코드·송폼이 자동 입력되었습니다.`
+        ? `'${matched.title}'의 악보·코드·송폼·영상이 자동 입력되었습니다.`
         : `'${cleanTitle}' 곡이 콘티에 추가되었습니다.`
       );
     }
@@ -1378,6 +1440,9 @@
     /* 1-B. 리더 전용: 악보 등록 및 수정 */
     function openSheetEditorModal(mode = "db", targetId = "") {
       if (!requireLeader()) return;
+
+      closeAllModals();
+
       document.getElementById("editor-mode").value = mode;
       tempImageDataUrl = "";
       document.getElementById("input-file").value = "";
@@ -1386,33 +1451,36 @@
         if (targetId) {
           const item = appState.sheetDatabase.find(d => d.dbId === targetId);
           if (!item) return;
-          document.getElementById("sheet-editor-title").textContent = "악보 수정 (제목 · 코드 · 송폼 · 악보)";
+          document.getElementById("sheet-editor-title").textContent = "악보 수정 (제목 · 코드 · 송폼 · 영상 · 악보)";
           document.getElementById("sheet-editor-save-btn").textContent = "악보 수정 저장";
           document.getElementById("editor-target-id").value = item.dbId;
           document.getElementById("input-title").value = item.title;
           document.getElementById("input-key").value = item.key || "";
           document.getElementById("input-memo").value = item.memo || "";
+          document.getElementById("input-video-url").value = item.videoUrl || "";
           document.getElementById("input-url").value = item.url.startsWith("data:") ? "" : item.url;
           tempImageDataUrl = item.url || "";
         } else {
-          document.getElementById("sheet-editor-title").textContent = "새 악보 등록 (제목 · 코드 · 송폼 · 악보)";
+          document.getElementById("sheet-editor-title").textContent = "새 악보 등록 (제목 · 코드 · 송폼 · 영상 · 악보)";
           document.getElementById("sheet-editor-save-btn").textContent = "악보 DB에 저장";
           document.getElementById("editor-target-id").value = "";
           document.getElementById("input-title").value = "";
           document.getElementById("input-key").value = "";
           document.getElementById("input-memo").value = "";
+          document.getElementById("input-video-url").value = "";
           document.getElementById("input-url").value = "";
         }
       } else {
         const conti = getCurrentConti();
         const song = conti.songs.find(s => s.id === targetId);
         if (!song) return;
-        document.getElementById("sheet-editor-title").textContent = "곡 정보 및 악보 수정/재첨부";
+        document.getElementById("sheet-editor-title").textContent = "곡 정보 및 악보·영상 수정";
         document.getElementById("sheet-editor-save-btn").textContent = "저장 및 악보 DB 반영";
         document.getElementById("editor-target-id").value = song.id;
         document.getElementById("input-title").value = normalizeTitle(song.title);
         document.getElementById("input-key").value = song.key || "";
         document.getElementById("input-memo").value = song.memo || "";
+        document.getElementById("input-video-url").value = song.videoUrl || "";
         document.getElementById("input-url").value = song.url.startsWith("data:") ? "" : song.url;
         tempImageDataUrl = song.url || "";
       }
@@ -1468,6 +1536,7 @@
       const title = normalizeTitle(document.getElementById("input-title").value.trim());
       const key = document.getElementById("input-key").value.trim();
       const memo = document.getElementById("input-memo").value.trim();
+      const videoUrl = sanitizeUrl(document.getElementById("input-video-url").value);
       const urlInput = document.getElementById("input-url").value.trim();
       const finalUrl = tempImageDataUrl || urlInput;
 
@@ -1477,7 +1546,7 @@
       }
 
       if (mode === "db") {
-        upsertSheetDatabase({ title, key, memo, url: finalUrl }, id);
+        upsertSheetDatabase({ title, key, memo, videoUrl, url: finalUrl }, id);
         const cleanTitle = title.toLowerCase();
         appState.contis.forEach(c => {
           c.songs.forEach(s => {
@@ -1485,13 +1554,13 @@
               s.title = title;
               s.key = key;
               s.memo = memo;
+              s.videoUrl = videoUrl;
               s.url = finalUrl;
             }
           });
         });
 
         saveAppState();
-        renderDbList();
         renderAll();
         closeSheetEditorModal();
         showToast("악보 DB에 저장되었습니다.");
@@ -1501,14 +1570,14 @@
       const conti = getCurrentConti();
       const idx = conti.songs.findIndex(s => s.id === id);
       if (idx !== -1) {
-        conti.songs[idx] = { ...conti.songs[idx], title, key, memo, url: finalUrl };
+        conti.songs[idx] = { ...conti.songs[idx], title, key, memo, videoUrl, url: finalUrl };
         upsertSheetDatabase(conti.songs[idx]);
       }
 
       saveAppState();
       renderAll();
       closeSheetEditorModal();
-      showToast("곡 정보 및 악보가 수정되었습니다.");
+      showToast("곡 정보 및 악보·영상이 수정되었습니다.");
     }
 
     function deleteSong(id) {
@@ -1535,6 +1604,7 @@
 
     /* 날짜별 콘티 관리 */
     function openDateArchiveModal() {
+      closeAllModals();
       renderDateArchiveList();
       document.getElementById("date-modal").classList.add("open");
     }
@@ -1632,10 +1702,11 @@
 
     /* 악보 데이터베이스(DB) */
     function openDbModal() {
+      closeAllModals();
       document.getElementById("db-search-input").value = "";
       document.getElementById("db-helper-text").innerHTML = currentRole === "leader"
-        ? `<strong>+ 새 악보 등록</strong>으로 제목·코드·송폼·악보 이미지를 미리 등록해 두세요. 등록된 곡은 콘티에서 제목만 입력하면 자동으로 불러와집니다.`
-        : `곡 제목이나 코드를 검색한 뒤 <strong>보기</strong> 버튼을 눌러 저장된 악보와 송폼을 열람할 수 있습니다.`;
+        ? `<strong>+ 새 악보 등록</strong>으로 제목·코드·송폼·찬양 영상·악보 이미지를 미리 등록해 두세요. 등록된 곡은 콘티에서 제목만 입력하면 자동으로 불러와집니다.`
+        : `곡 제목이나 코드를 검색한 뒤 <strong>보기</strong>나 <strong>▶ 영상</strong> 버튼을 눌러 열람할 수 있습니다.`;
       renderDbList();
       document.getElementById("db-modal").classList.add("open");
     }
@@ -1667,9 +1738,10 @@
         card.innerHTML = `
           <div class="list-card-info">
             <div class="list-card-title">${escapeHtml(item.title)} ${item.key ? `<span class="conti-badge">${escapeHtml(item.key)}</span>` : ""}</div>
-            <div class="list-card-sub">${item.url ? "📄 악보 있음" : "악보 미첨부"} · 송폼: ${escapeHtml(item.memo || "-")}</div>
+            <div class="list-card-sub">${item.url ? "📄 악보 있음" : "악보 미첨부"} ${item.videoUrl ? "· ▶ 영상 있음" : ""} · 송폼: ${escapeHtml(item.memo || "-")}</div>
           </div>
           <div class="db-card-actions">
+            ${item.videoUrl ? `<a class="btn btn-video" href="${escapeHtml(item.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 영상</a>` : ""}
             <button class="btn" onclick="previewDbSheet('${item.dbId}')">보기</button>
             ${isLeader ? `
               <button class="btn" onclick="openSheetEditorModal('db', '${item.dbId}')">수정</button>
@@ -1695,8 +1767,12 @@
       const item = appState.sheetDatabase.find(d => d.dbId === dbId);
       if (!item) return;
 
+      closeAllModals();
       document.getElementById("db-preview-title").textContent = `${item.title} ${item.key ? `(${item.key})` : ""}`;
-      document.getElementById("db-preview-info").textContent = `송폼 메모: ${item.memo || "없음"}`;
+      document.getElementById("db-preview-info").innerHTML = `
+        <span>송폼 메모: ${escapeHtml(item.memo || "없음")}</span>
+        ${item.videoUrl ? `<a class="btn btn-video" href="${escapeHtml(item.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 찬양 영상 열기</a>` : ""}
+      `;
       const body = document.getElementById("db-preview-body");
 
       if (!item.url) {
@@ -1706,7 +1782,6 @@
       }
 
       document.getElementById("db-preview-edit-btn").onclick = () => {
-        document.getElementById("db-preview-modal").classList.remove("open");
         openSheetEditorModal("db", dbId);
       };
       document.getElementById("db-preview-add-btn").onclick = () => {
@@ -1727,6 +1802,7 @@
         title: item.title,
         key: item.key,
         memo: item.memo,
+        videoUrl: item.videoUrl || "",
         url: item.url
       };
       conti.songs.push(newSong);
@@ -1754,7 +1830,8 @@
         const cleanTitle = normalizeTitle(s.title);
         const keyPart = s.key ? ` (${s.key})` : "";
         const memoPart = s.memo ? `\n   └ 송폼: ${s.memo}` : "";
-        return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}`;
+        const videoPart = s.videoUrl ? `\n   └ 영상: ${s.videoUrl}` : "";
+        return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}${videoPart}`;
       }).join("\n");
 
       return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 악보 뷰어 접속: ${siteUrl}\n(팀원 비밀번호: ch3)`;
@@ -1762,6 +1839,7 @@
 
     async function handleAutoSaveAndShare() {
       if (!requireLeader()) return;
+      closeAllModals();
       saveAppState();
       document.getElementById("clean-share-preview").value = buildCleanShareText();
       document.getElementById("share-data-box").value = "";
@@ -1843,4 +1921,3 @@
 </body>
 </html>
 
-ㄱ
