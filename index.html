@@ -235,6 +235,28 @@
       background: #4c1d28;
     }
 
+    button.btn-trash {
+      background: #2c241d;
+      border-color: #d97706;
+      color: #fcd34d;
+      font-weight: 600;
+    }
+
+    button.btn-trash:hover {
+      background: #3d3124;
+    }
+
+    button.btn-danger {
+      background: #3f1d24;
+      border-color: #ef4444;
+      color: #fecaca;
+      font-weight: 600;
+    }
+
+    button.btn-danger:hover {
+      background: #5b232e;
+    }
+
     button.btn-logout {
       background: #3f1d24;
       border-color: #ef4444;
@@ -332,6 +354,32 @@
       border-radius: 4px;
       font-weight: 600;
       flex-shrink: 0;
+    }
+
+    .trash-type-badge {
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .trash-type-badge.type-conti-song {
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+
+    .trash-type-badge.type-conti {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .trash-type-badge.type-db {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.4);
     }
 
     .conti-meta {
@@ -640,6 +688,9 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .list-card-sub {
@@ -724,6 +775,7 @@
       <button class="btn active" id="btn-layout-4" onclick="setLayout(4)">4분할+</button>
       <button class="btn" onclick="openDbModal()">🔍 악보 DB</button>
       <button class="btn btn-primary leader-only" onclick="openQuickContiModal()">+ 콘티 곡 추가</button>
+      <button class="btn btn-trash leader-only" onclick="openTrashModal()">🗑 휴지통 (<span id="trash-count-badge">0</span>)</button>
       <button class="btn btn-success leader-only" onclick="handleAutoSaveAndShare()">📤 공유/백업</button>
       <button class="btn btn-logout" onclick="logoutRole()">🚪 로그아웃</button>
     </div>
@@ -910,6 +962,23 @@
     </div>
   </div>
 
+  <!-- 6. 리더 전용: 휴지통 및 복구 모달 -->
+  <div class="modal-backdrop" id="trash-modal">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-header">
+        <h3>🗑 휴지통 (삭제된 콘티 · 곡 · 악보 복구)</h3>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn btn-danger" onclick="emptyTrash()">휴지통 비우기</button>
+          <button class="btn" onclick="closeTrashModal()">✕</button>
+        </div>
+      </div>
+      <p style="font-size:0.79rem; color:var(--text-muted); line-height:1.4;">
+        삭제된 콘티 곡, 날짜별 콘티, 악보 DB 항목이 보관됩니다. <strong>복구</strong>를 누르면 원래 위치로 되돌아갑니다.
+      </p>
+      <div id="trash-list" style="display:flex; flex-direction:column; gap:8px; max-height:55dvh; overflow-y:auto;"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast-msg"></div>
 
   <script>
@@ -922,7 +991,8 @@
     let appState = {
       currentContiId: "conti_default",
       contis: [],
-      sheetDatabase: []
+      sheetDatabase: [],
+      trash: [] // { trashId, type: 'conti_song' | 'conti' | 'db', deletedAt, sourceContiId, sourceContiLabel, data }
     };
 
     let currentLayout = 4;
@@ -937,7 +1007,6 @@
         document.getElementById("lock-screen").style.display = "flex";
       }
       document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
-      // 시작 시 콘티목록은 닫힌 상태로 유지
       document.getElementById("sidebar").classList.add("collapsed");
       loadAppState();
       renderAll();
@@ -1058,6 +1127,7 @@
           if (parsed && Array.isArray(parsed.contis) && parsed.contis.length > 0) {
             appState = parsed;
             if (!Array.isArray(appState.sheetDatabase)) appState.sheetDatabase = [];
+            if (!Array.isArray(appState.trash)) appState.trash = [];
             return;
           }
         } catch (e) {}
@@ -1092,7 +1162,8 @@
             paneZooms: [1, 1, 1, 1]
           }
         ],
-        sheetDatabase: initialDb
+        sheetDatabase: initialDb,
+        trash: []
       };
       saveAppState();
     }
@@ -1101,7 +1172,15 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
-        alert("브라우저 저장 용량이 가득 찼습니다. 사용하지 않는 오래된 악보 이미지를 정리해 주세요.");
+        alert("브라우저 저장 용량이 가득 찼습니다. 휴지통 비우기 또는 사용하지 않는 오래된 악보 이미지를 정리해 주세요.");
+      }
+      updateTrashBadge();
+    }
+
+    function updateTrashBadge() {
+      const badge = document.getElementById("trash-count-badge");
+      if (badge) {
+        badge.textContent = Array.isArray(appState.trash) ? appState.trash.length : 0;
       }
     }
 
@@ -1141,6 +1220,7 @@
       if (!conti) return;
 
       document.getElementById("current-date-label").textContent = `${conti.date} ${conti.title}`;
+      updateTrashBadge();
       renderContiList(conti);
       renderGridPanes(conti);
     }
@@ -1338,7 +1418,6 @@
       document.getElementById("sidebar").classList.toggle("collapsed");
     }
 
-    /* 오른쪽 악보 화면 영역 터치/클릭 시 열려 있는 콘티목록 닫기 */
     function closeSidebarIfOpen() {
       const sidebar = document.getElementById("sidebar");
       if (!sidebar.classList.contains("collapsed")) {
@@ -1442,7 +1521,7 @@
       );
     }
 
-    /* 1-B. 리더 전용: 악보 등록 및 수정 (이미지 파일 첨부 전용) */
+    /* 1-B. 리더 전용: 악보 등록 및 수정 */
     function openSheetEditorModal(mode = "db", targetId = "") {
       if (!requireLeader()) return;
 
@@ -1571,14 +1650,27 @@
       showToast("곡 정보 및 악보 이미지·영상이 수정되었습니다.");
     }
 
+    /* 콘티 곡 삭제 -> 휴지통으로 이동 */
     function deleteSong(id) {
       if (!requireLeader()) return;
-      if (!confirm("현재 콘티에서 이 곡을 뺄까요? (악보 DB에는 계속 보관됩니다)")) return;
       const conti = getCurrentConti();
+      const song = conti.songs.find(s => s.id === id);
+      if (!song) return;
+
+      appState.trash.unshift({
+        trashId: "tr_" + Date.now() + Math.random().toString(36).slice(2, 5),
+        type: "conti_song",
+        deletedAt: new Date().toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        sourceContiId: conti.id,
+        sourceContiLabel: `${conti.date} ${conti.title}`,
+        data: { ...song }
+      });
+
       conti.songs = conti.songs.filter(s => s.id !== id);
       conti.paneAssignments = conti.paneAssignments.map(v => (v === id ? "" : v));
       saveAppState();
       renderAll();
+      showToast(`'${normalizeTitle(song.title)}' 곡을 휴지통으로 이동했습니다.`);
     }
 
     function moveSong(index, direction) {
@@ -1679,9 +1771,23 @@
       showToast("콘티를 복제하여 새로 열었습니다.");
     }
 
+    /* 날짜별 콘티 삭제 -> 휴지통으로 이동 */
     function deleteDateConti(contiId) {
       if (!requireLeader()) return;
-      if (!confirm("이 날짜의 콘티를 삭제할까요?")) return;
+      if (appState.contis.length <= 1) {
+        alert("최소 1개의 날짜 콘티는 유지되어야 합니다.");
+        return;
+      }
+      const targetConti = appState.contis.find(c => c.id === contiId);
+      if (!targetConti) return;
+
+      appState.trash.unshift({
+        trashId: "tr_" + Date.now() + Math.random().toString(36).slice(2, 5),
+        type: "conti",
+        deletedAt: new Date().toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        data: JSON.parse(JSON.stringify(targetConti))
+      });
+
       appState.contis = appState.contis.filter(c => c.id !== contiId);
       if (appState.currentContiId === contiId) {
         appState.currentContiId = appState.contis[0].id;
@@ -1689,6 +1795,7 @@
       saveAppState();
       renderDateArchiveList();
       renderAll();
+      showToast(`'${targetConti.date} ${targetConti.title}' 콘티를 휴지통으로 이동했습니다.`);
     }
 
     /* 악보 데이터베이스(DB) */
@@ -1745,13 +1852,23 @@
       });
     }
 
+    /* 악보 DB 삭제 -> 휴지통으로 이동 */
     function deleteDbSheet(dbId) {
       if (!requireLeader()) return;
-      if (!confirm("이 악보를 데이터베이스에서 영구 삭제할까요?")) return;
+      const item = appState.sheetDatabase.find(d => d.dbId === dbId);
+      if (!item) return;
+
+      appState.trash.unshift({
+        trashId: "tr_" + Date.now() + Math.random().toString(36).slice(2, 5),
+        type: "db",
+        deletedAt: new Date().toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        data: { ...item }
+      });
+
       appState.sheetDatabase = appState.sheetDatabase.filter(d => d.dbId !== dbId);
       saveAppState();
       renderDbList();
-      showToast("악보 DB에서 삭제되었습니다.");
+      showToast(`'${item.title}' 악보를 휴지통으로 이동했습니다.`);
     }
 
     function previewDbSheet(dbId) {
@@ -1811,6 +1928,126 @@
       renderAll();
       closeDbModal();
       showToast(`'${item.title}' 곡이 현재 콘티에 추가되었습니다.`);
+    }
+
+    /* ============================================================
+       6. 휴지통 조회 · 복구 · 영구 삭제 · 비우기
+       ============================================================ */
+    function openTrashModal() {
+      if (!requireLeader()) return;
+      closeAllModals();
+      renderTrashList();
+      document.getElementById("trash-modal").classList.add("open");
+    }
+
+    function closeTrashModal() {
+      document.getElementById("trash-modal").classList.remove("open");
+    }
+
+    function renderTrashList() {
+      const container = document.getElementById("trash-list");
+      container.innerHTML = "";
+
+      if (!Array.isArray(appState.trash) || appState.trash.length === 0) {
+        container.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:28px 16px; font-size:0.86rem;">휴지통이 비어 있습니다.</div>`;
+        return;
+      }
+
+      appState.trash.forEach(entry => {
+        let badgeHtml = "";
+        let titleText = "";
+        let subText = "";
+
+        if (entry.type === "conti_song") {
+          badgeHtml = `<span class="trash-type-badge type-conti-song">콘티 곡</span>`;
+          titleText = normalizeTitle(entry.data.title);
+          subText = `원래 콘티: ${entry.sourceContiLabel || "현재 콘티"} · 삭제: ${entry.deletedAt}`;
+        } else if (entry.type === "conti") {
+          badgeHtml = `<span class="trash-type-badge type-conti">날짜 콘티</span>`;
+          titleText = `${entry.data.date} · ${entry.data.title}`;
+          subText = `총 ${(entry.data.songs || []).length}곡 포함 · 삭제: ${entry.deletedAt}`;
+        } else if (entry.type === "db") {
+          badgeHtml = `<span class="trash-type-badge type-db">악보 DB</span>`;
+          titleText = entry.data.title;
+          subText = `${entry.data.key ? entry.data.key + " · " : ""}삭제: ${entry.deletedAt}`;
+        }
+
+        const card = document.createElement("div");
+        card.className = "list-card";
+        card.innerHTML = `
+          <div class="list-card-info">
+            <div class="list-card-title">${badgeHtml}<span>${escapeHtml(titleText)}</span></div>
+            <div class="list-card-sub">${escapeHtml(subText)}</div>
+          </div>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <button class="btn btn-success" onclick="restoreTrashItem('${entry.trashId}')">↩ 복구</button>
+            <button class="btn btn-danger" onclick="permanentlyDeleteTrashItem('${entry.trashId}')">영구삭제</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function restoreTrashItem(trashId) {
+      if (!requireLeader()) return;
+      const idx = appState.trash.findIndex(t => t.trashId === trashId);
+      if (idx === -1) return;
+
+      const entry = appState.trash[idx];
+
+      if (entry.type === "conti_song") {
+        let targetConti = appState.contis.find(c => c.id === entry.sourceContiId) || getCurrentConti();
+        const restoredSong = { ...entry.data, id: "song_" + Date.now() };
+        targetConti.songs.push(restoredSong);
+
+        const emptySlot = targetConti.paneAssignments.findIndex(v => !v);
+        if (emptySlot !== -1) {
+          targetConti.paneAssignments[emptySlot] = restoredSong.id;
+          targetConti.paneZooms[emptySlot] = 1;
+        } else {
+          targetConti.paneAssignments.push(restoredSong.id);
+          targetConti.paneZooms.push(1);
+        }
+        showToast(`'${normalizeTitle(restoredSong.title)}' 곡이 '${targetConti.title}'에 복구되었습니다.`);
+      } else if (entry.type === "conti") {
+        const restoredConti = JSON.parse(JSON.stringify(entry.data));
+        if (appState.contis.some(c => c.id === restoredConti.id)) {
+          restoredConti.id = "conti_" + Date.now();
+        }
+        appState.contis.unshift(restoredConti);
+        appState.currentContiId = restoredConti.id;
+        showToast(`'${restoredConti.date} ${restoredConti.title}' 콘티가 복구되었습니다.`);
+      } else if (entry.type === "db") {
+        upsertSheetDatabase(entry.data, entry.data.dbId);
+        showToast(`'${entry.data.title}' 악보가 악보 DB에 복구되었습니다.`);
+      }
+
+      appState.trash.splice(idx, 1);
+      saveAppState();
+      renderTrashList();
+      renderAll();
+    }
+
+    function permanentlyDeleteTrashItem(trashId) {
+      if (!requireLeader()) return;
+      if (!confirm("이 항목을 휴지통에서 영구 삭제할까요? 삭제 후에는 복구할 수 없습니다.")) return;
+      appState.trash = appState.trash.filter(t => t.trashId !== trashId);
+      saveAppState();
+      renderTrashList();
+      showToast("영구 삭제되었습니다.");
+    }
+
+    function emptyTrash() {
+      if (!requireLeader()) return;
+      if (!appState.trash || appState.trash.length === 0) {
+        showToast("휴지통이 이미 비어 있습니다.");
+        return;
+      }
+      if (!confirm(`휴지통에 있는 ${appState.trash.length}개 항목을 모두 영구 삭제할까요?`)) return;
+      appState.trash = [];
+      saveAppState();
+      renderTrashList();
+      showToast("휴지통을 모두 비웠습니다.");
     }
 
     /* 리더 전용: 깔끔한 콘티 텍스트 생성 + 공유 및 기기 백업 */
@@ -1887,6 +2124,7 @@
         const cleanJson = jsonStart !== -1 ? raw.slice(jsonStart) : raw;
         const parsed = JSON.parse(cleanJson);
         if (!Array.isArray(parsed.contis)) throw new Error();
+        if (!Array.isArray(parsed.trash)) parsed.trash = [];
         appState = parsed;
         saveAppState();
         renderAll();
@@ -1911,3 +2149,4 @@
   </script>
 </body>
 </html>
+
