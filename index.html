@@ -71,6 +71,17 @@
       line-height: 1.5;
     }
 
+    .sync-notice {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      font-size: 0.8rem;
+      padding: 8px 10px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
     .pw-input-wrap {
       position: relative;
       display: flex;
@@ -777,6 +788,9 @@
         팀원 비밀번호는 <strong>콘티·악보 열람</strong>이 가능하며,<br>
         리더 비밀번호는 <strong>모든 편집 및 DB 관리</strong>가 가능합니다.
       </p>
+      <div id="sync-link-notice" class="sync-notice">
+        📩 리더가 공유한 최신 콘티 데이터가 연결되었습니다.<br>비밀번호를 입력하면 바로 열립니다.
+      </div>
       <div class="pw-input-wrap">
         <input type="password" id="passcode-input" placeholder="비밀번호 입력" autocomplete="off" autocapitalize="none" onkeyup="if(event.key==='Enter') checkPasscode()" />
         <button type="button" class="pw-toggle-btn" onclick="togglePasscodeVisibility()" title="비밀번호 보기/숨기기">👁</button>
@@ -961,27 +975,31 @@
     </div>
   </div>
 
-  <!-- 5. 리더 전용: 공유/백업 팝업 -->
+  <!-- 5. 리더 전용: 콘티 데이터 포함 전용 공유 링크 & 기기 백업 팝업 -->
   <div class="modal-backdrop" id="share-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3>📤 콘티 공유 및 기기 백업</h3>
+        <h3>📤 전용 링크 공유 및 기기 백업</h3>
         <button class="btn" onclick="closeShareModal()">✕</button>
       </div>
       <p style="font-size:0.83rem; color:var(--text-muted); line-height:1.45;">
-        팀원 공유 시에는 <strong>깔끔한 찬양 콘티 목록과 사이트 주소만</strong> 전송됩니다. 아래 미리보기를 확인하거나 백업 파일을 관리하세요.
+        현재 작성한 콘티 데이터(제목·코드·송폼·영상 링크)가 <strong>전용 접속 링크 안에 자동으로 압축 포함</strong>됩니다. 팀원이 링크를 열고 <strong>ch3</strong>을 입력하면 작성한 콘티가 즉시 열립니다.
       </p>
+      <div id="share-image-warning" style="display:none; background:rgba(245,158,11,0.14); border:1px solid #f59e0b; color:#fcd34d; font-size:0.78rem; padding:8px 10px; border-radius:8px; line-height:1.4;"></div>
       <div class="form-group">
-        <label>팀원에게 전송될 깔끔한 콘티 메시지</label>
+        <label>팀원에게 전송될 콘티 및 전용 동기화 링크</label>
         <textarea id="clean-share-preview" rows="6" readonly></textarea>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 카톡/앱으로 콘티 공유</button>
-        <button class="btn" style="flex:1; justify-content:center;" onclick="copyCleanShareText()">📋 콘티 텍스트 복사</button>
+        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 카톡/앱으로 전용링크 공유</button>
+        <button class="btn" style="flex:1; justify-content:center;" onclick="copyCleanShareText()">📋 메시지+전용링크 복사</button>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn" style="flex:1; justify-content:center;" onclick="copyShareUrlOnly()">🔗 전용 링크 주소만 복사</button>
       </div>
       <hr style="border:none; border-top:1px solid var(--border-color); margin:4px 0;" />
       <div class="form-group">
-        <label>리더 기기 간 전체 데이터 백업/복원 (JSON)</label>
+        <label>악보 이미지 포함 전체 데이터 백업/복원 (JSON)</label>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
           <button class="btn" style="flex:1; justify-content:center;" onclick="copyBackupJson()">백업 데이터 복사</button>
           <button class="btn" style="flex:1; justify-content:center;" onclick="downloadBackupJson()">백업 파일(.json) 저장</button>
@@ -1030,19 +1048,179 @@
 
     let currentLayout = 4;
     let tempImageDataUrl = "";
+    let loadedFromSharedLink = false;
+
+    /* ============================================================
+       URL 해시(#sync=...) 기반 무서버 콘티 데이터 인코딩 / 디코딩
+       ============================================================ */
+    function encodeUtf8ToBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function decodeBase64UrlToUtf8(b64url) {
+      let b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+
+    function buildDedicatedShareUrl() {
+      const baseUrl = window.location.href.split("#")[0].split("?")[0];
+      const current = getCurrentConti();
+
+      // URL 길이 한도 내에서 모든 날짜 콘티(텍스트 정보)와 악보 DB(텍스트 정보)를 압축해 담음
+      const compactContis = appState.contis.map(c => ({
+        i: c.id,
+        d: c.date,
+        t: c.title,
+        s: (c.songs || []).map(song => ({
+          i: song.id,
+          t: normalizeTitle(song.title),
+          k: song.key || "",
+          m: song.memo || "",
+          v: song.videoUrl || "",
+          // 외부 http 이미지 링크인 경우만 포함, base64 대용량 데이터는 URL 초과 방지를 위해 제외
+          u: (song.url && !song.url.startsWith("data:")) ? song.url : ""
+        })),
+        p: c.paneAssignments || ["", "", "", ""]
+      }));
+
+      const compactDb = appState.sheetDatabase.map(d => ({
+        i: d.dbId,
+        t: d.title,
+        k: d.key || "",
+        m: d.memo || "",
+        v: d.videoUrl || "",
+        u: (d.url && !d.url.startsWith("data:")) ? d.url : ""
+      }));
+
+      const payloadObj = {
+        v: 1,
+        cur: current ? current.id : "",
+        c: compactContis,
+        db: compactDb
+      };
+
+      const encoded = encodeUtf8ToBase64Url(JSON.stringify(payloadObj));
+      return `${baseUrl}#sync=${encoded}`;
+    }
+
+    function tryImportFromUrlHash() {
+      const hash = window.location.hash || "";
+      if (!hash.includes("sync=")) return false;
+
+      try {
+        const match = hash.match(/sync=([A-Za-z0-9\-_]+)/);
+        if (!match || !match[1]) return false;
+
+        const jsonStr = decodeBase64UrlToUtf8(match[1]);
+        const parsed = JSON.parse(jsonStr);
+        if (!parsed || !Array.isArray(parsed.c) || parsed.c.length === 0) return false;
+
+        // 기존 기기에 저장된 로컬 이미지(data:image/...)가 있다면 제목 기준으로 유지 병합
+        const existingLocalUrlMap = {};
+        if (Array.isArray(appState.sheetDatabase)) {
+          appState.sheetDatabase.forEach(d => {
+            if (d.url && d.url.startsWith("data:")) {
+              existingLocalUrlMap[normalizeTitle(d.t || d.title).toLowerCase()] = d.url;
+            }
+          });
+        }
+
+        const restoredContis = parsed.c.map(c => ({
+          id: c.i || ("conti_" + Date.now()),
+          date: c.d || new Date().toISOString().slice(0, 10),
+          title: c.t || "찬양 콘티",
+          songs: (c.s || []).map((s, idx) => {
+            const cleanT = normalizeTitle(s.t);
+            const fallbackLocalImg = existingLocalUrlMap[cleanT.toLowerCase()] || "";
+            return {
+              id: s.i || ("s_" + idx + "_" + Date.now()),
+              title: cleanT,
+              key: s.k || "",
+              memo: s.m || "",
+              videoUrl: s.v || "",
+              url: s.u || fallbackLocalImg
+            };
+          }),
+          paneAssignments: Array.isArray(c.p) ? c.p : ["", "", "", ""],
+          paneZooms: new Array(Math.max(4, (c.p || []).length)).fill(1)
+        }));
+
+        const restoredDb = Array.isArray(parsed.db)
+          ? parsed.db.map(d => {
+              const cleanT = normalizeTitle(d.t);
+              return {
+                dbId: d.i || ("db_" + Date.now()),
+                title: cleanT,
+                key: d.k || "",
+                memo: d.m || "",
+                videoUrl: d.v || "",
+                url: d.u || existingLocalUrlMap[cleanT.toLowerCase()] || "",
+                updatedAt: new Date().toISOString().slice(0, 10)
+              };
+            })
+          : [];
+
+        appState.contis = restoredContis;
+        appState.currentContiId = parsed.cur || restoredContis[0].id;
+        if (restoredDb.length > 0) {
+          appState.sheetDatabase = restoredDb;
+        }
+        if (!Array.isArray(appState.trash)) appState.trash = [];
+
+        saveAppState("공유콘티 동기화됨");
+        loadedFromSharedLink = true;
+        return true;
+      } catch (e) {
+        console.warn("공유 링크 파싱 오류:", e);
+        return false;
+      }
+    }
 
     window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("sidebar").classList.add("collapsed");
+
+      // 1. 먼저 기기 내 로컬 데이터 로드
+      loadAppState();
+
+      // 2. 공유 링크(#sync=...)로 접속했다면 링크 안의 최신 콘티 데이터를 즉시 병합/적용
+      const synced = tryImportFromUrlHash();
+      if (synced) {
+        const notice = document.getElementById("sync-link-notice");
+        if (notice) notice.style.display = "block";
+      }
+
+      // 3. 세션 로그인 상태 확인
       const savedRole = sessionStorage.getItem(SESSION_ROLE_KEY);
       if (savedRole === "leader" || savedRole === "member") {
         applyRole(savedRole);
         document.getElementById("lock-screen").style.display = "none";
+        if (synced) {
+          showToast("리더가 공유한 최신 콘티가 자동으로 열렸습니다!");
+        }
       } else {
         document.getElementById("lock-screen").style.display = "flex";
       }
-      document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
-      document.getElementById("sidebar").classList.add("collapsed");
-      loadAppState();
+
       renderAll();
+    });
+
+    window.addEventListener("hashchange", () => {
+      if (tryImportFromUrlHash()) {
+        renderAll();
+        showToast("공유 링크의 콘티 데이터가 반영되었습니다.");
+      }
     });
 
     function showToast(msg) {
@@ -1050,7 +1228,7 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 2800);
     }
 
     function closeAllModals() {
@@ -1090,7 +1268,10 @@
         document.getElementById("lock-error").style.display = "none";
         document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
-        showToast("리더 관리 모드로 로그인되었습니다.");
+        showToast(loadedFromSharedLink
+          ? "리더 관리 모드로 로그인 및 공유 콘티가 동기화되었습니다."
+          : "리더 관리 모드로 로그인되었습니다."
+        );
       } else if (cleaned === MEMBER_PASSCODE) {
         sessionStorage.setItem(SESSION_ROLE_KEY, "member");
         applyRole("member");
@@ -1098,7 +1279,10 @@
         document.getElementById("lock-error").style.display = "none";
         document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
-        showToast("팀원 열람 모드로 로그인되었습니다.");
+        showToast(loadedFromSharedLink
+          ? "리더가 공유한 콘티가 열렸습니다!"
+          : "팀원 열람 모드로 로그인되었습니다."
+        );
       } else {
         document.getElementById("lock-error").style.display = "block";
       }
@@ -1218,7 +1402,6 @@
       updateTrashBadge();
     }
 
-    /* 수동 저장 버튼 동작 */
     function manualSaveConti() {
       if (!requireLeader()) return;
       const conti = getCurrentConti();
@@ -1361,7 +1544,7 @@
               <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
               송폼: ${escapeHtml(song.memo || "송폼 메모 없음")}<br><br>
               ${song.videoUrl ? `<a class="btn btn-video" style="margin-bottom:8px;" href="${escapeHtml(song.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 찬양 영상 보기</a><br>` : ""}
-              ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 첨부하기</button>` : `<span style="font-size:0.78rem;">(리더가 아직 악보 이미지를 첨부하지 않았습니다)</span>`}
+              ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 첨부하기</button>` : `<span style="font-size:0.78rem;">(악보 이미지는 리더 기기에서 첨부할 수 있습니다)</span>`}
             </div>
           `;
         } else if (!isZoomed) {
@@ -2101,29 +2284,50 @@
       showToast("휴지통을 모두 비웠습니다.");
     }
 
-    /* 리더 전용: 깔끔한 콘티 텍스트 생성 + 공유 및 기기 백업 */
+    /* 리더 전용: 콘티 데이터가 포함된 전용 링크 및 공유 메시지 생성 */
     function buildCleanShareText() {
       const conti = getCurrentConti();
-      const siteUrl = window.location.href.split("#")[0];
+      const dedicatedUrl = buildDedicatedShareUrl();
       const songLines = conti.songs.map((s, i) => {
         const cleanTitle = normalizeTitle(s.title);
         const keyPart = s.key ? ` (${s.key})` : "";
-        const memoPart = s.memo ? `\n   └ 송폼: ${s.memo}` : "";
-        const videoPart = s.videoUrl ? `\n   └ 영상: ${s.videoUrl}` : "";
+        const memoPart = s.memo ? `
+   └ 송폼: ${s.memo}` : "";
+        const videoPart = s.videoUrl ? `
+   └ 영상: ${s.videoUrl}` : "";
         return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}${videoPart}`;
-      }).join("\n");
+      }).join("
+");
 
-      return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 악보 뷰어 접속: ${siteUrl}\n(팀원 비밀번호: ch3)`;
+      return `[호산나 초등3부 찬양팀 콘티]
+📅 ${conti.date} ${conti.title}
+
+${songLines || "등록된 곡이 없습니다."}
+
+🔗 전용 콘티 뷰어 바로 열기:
+${dedicatedUrl}
+(팀원 비밀번호: ch3)`;
     }
 
     async function handleAutoSaveAndShare() {
       if (!requireLeader()) return;
       closeAllModals();
       saveAppState("저장완료");
+
+      const conti = getCurrentConti();
+      const hasLocalImages = conti.songs.some(s => s.url && s.url.startsWith("data:"));
+      const warnEl = document.getElementById("share-image-warning");
+      if (hasLocalImages) {
+        warnEl.style.display = "block";
+        warnEl.innerHTML = "ℹ️ 기기에서 직접 첨부한 고해상도 악보 이미지는 링크 길이 제한으로 제외되며, <strong>곡 목록·코드·송폼·찬양 영상 링크</strong>가 전용 링크에 담겨 팀원에게 즉시 열립니다.";
+      } else {
+        warnEl.style.display = "none";
+      }
+
       document.getElementById("clean-share-preview").value = buildCleanShareText();
       document.getElementById("share-data-box").value = "";
       document.getElementById("share-modal").classList.add("open");
-      showToast("모든 콘티와 악보 DB가 자동 저장되었습니다.");
+      showToast("콘티 데이터가 포함된 전용 공유 링크가 생성되었습니다.");
       await triggerNativeShare();
     }
 
@@ -2140,7 +2344,7 @@
           });
         } catch (err) {}
       } else {
-        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 '콘티 텍스트 복사'를 이용해 주세요.");
+        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 복사 버튼을 이용해 주세요.");
       }
     }
 
@@ -2148,7 +2352,13 @@
       const box = document.getElementById("clean-share-preview");
       box.select();
       navigator.clipboard.writeText(box.value);
-      showToast("깔끔한 콘티 메시지가 복사되었습니다.");
+      showToast("콘티 메시지와 전용 공유 링크가 복사되었습니다.");
+    }
+
+    function copyShareUrlOnly() {
+      const url = buildDedicatedShareUrl();
+      navigator.clipboard.writeText(url);
+      showToast("전용 접속 링크 주소만 복사되었습니다.");
     }
 
     function copyBackupJson() {
