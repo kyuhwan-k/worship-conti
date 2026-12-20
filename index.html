@@ -234,7 +234,7 @@
       background: #5b232e;
     }
 
-    /* 리더 전용 요소 제어: 팀원 로그인 시 자동 숨김 */
+    /* 리더 전용 요소 제어 */
     body.role-member .leader-only {
       display: none !important;
     }
@@ -422,23 +422,40 @@
       font-size: 0.75rem;
     }
 
+    /* 기본 창 맞춤 뷰어 (100% 배율일 때 창 크기에 맞춰 전체 악보 표시) */
     .pane-body {
       flex: 1;
       overflow: auto;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: center;
-      padding: 8px;
+      padding: 6px;
       background: #15171c;
       position: relative;
     }
 
-    .pane-body img {
+    .pane-body.zoomed {
+      align-items: flex-start;
+      justify-content: flex-start;
+    }
+
+    .pane-body img.fit-sheet {
+      width: 100%;
+      height: 100%;
       max-width: 100%;
-      height: auto;
-      transform-origin: top center;
-      transition: transform 0.12s ease;
+      max-height: 100%;
+      object-fit: contain;
       border-radius: 4px;
+      display: block;
+    }
+
+    .pane-body img.zoomed-sheet {
+      max-width: none;
+      max-height: none;
+      height: auto;
+      border-radius: 4px;
+      display: block;
+      margin: auto;
     }
 
     .pane-body iframe {
@@ -699,7 +716,7 @@
       <div class="conti-list" id="conti-list"></div>
     </aside>
 
-    <!-- 악보 멀티 분할 그리드 (4곡 이상 시 아래로 스크롤) -->
+    <!-- 악보 멀티 분할 그리드 -->
     <main class="grid-wrapper">
       <div class="grid-container layout-4" id="grid-container"></div>
       <div class="add-slot-bar">
@@ -833,23 +850,31 @@
   <div class="modal-backdrop" id="share-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3>📤 자동 저장 완료 & 공유 옵션</h3>
+        <h3>📤 콘티 공유 및 기기 백업</h3>
         <button class="btn" onclick="closeShareModal()">✕</button>
       </div>
       <p style="font-size:0.83rem; color:var(--text-muted); line-height:1.45;">
-        모든 날짜별 콘티와 악보 DB가 기기에 자동 저장되었습니다. 아래 버튼으로 팀원에게 공유하거나 백업 파일을 내려받을 수 있습니다.
+        팀원 공유 시에는 <strong>깔끔한 찬양 콘티 목록과 사이트 주소만</strong> 전송됩니다. 아래 미리보기를 확인하거나 백업 파일을 관리하세요.
       </p>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 공유 앱 선택창 열기</button>
-        <button class="btn" style="flex:1; justify-content:center;" onclick="copyShareData()">📋 텍스트 복사</button>
-        <button class="btn" style="flex:1; justify-content:center;" onclick="downloadBackupJson()">💾 백업파일 저장</button>
-      </div>
       <div class="form-group">
-        <label>공유받은 콘티 데이터 붙여넣기 (가져오기)</label>
-        <textarea id="share-data-box" rows="5" placeholder="전달받은 콘티 JSON 데이터를 여기에 붙여넣고 '데이터 불러오기'를 누르세요."></textarea>
+        <label>팀원에게 전송될 깔끔한 콘티 메시지</label>
+        <textarea id="clean-share-preview" rows="6" readonly></textarea>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 카톡/앱으로 콘티 공유</button>
+        <button class="btn" style="flex:1; justify-content:center;" onclick="copyCleanShareText()">📋 콘티 텍스트 복사</button>
+      </div>
+      <hr style="border:none; border-top:1px solid var(--border-color); margin:4px 0;" />
+      <div class="form-group">
+        <label>리더 기기 간 전체 데이터 백업/복원 (JSON)</label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+          <button class="btn" style="flex:1; justify-content:center;" onclick="copyBackupJson()">백업 데이터 복사</button>
+          <button class="btn" style="flex:1; justify-content:center;" onclick="downloadBackupJson()">백업 파일(.json) 저장</button>
+        </div>
+        <textarea id="share-data-box" rows="3" placeholder="다른 기기에서 복사한 백업 JSON 데이터를 붙여넣고 '데이터 복원'을 누르세요."></textarea>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-success" onclick="importShareData()">📥 붙여넣은 데이터 불러오기</button>
+        <button class="btn btn-success" onclick="importShareData()">📥 백업 데이터 복원</button>
         <button class="btn" onclick="closeShareModal()">닫기</button>
       </div>
     </div>
@@ -1077,11 +1102,13 @@
       const isLeader = currentRole === "leader";
 
       conti.songs.forEach((song, idx) => {
+        const cleanTitle = normalizeTitle(song.title);
+        const displayTitle = `${idx + 1}. ${cleanTitle}`;
         const div = document.createElement("div");
         div.className = "conti-item";
         div.innerHTML = `
           <div class="conti-item-top">
-            <span class="conti-song-title">${escapeHtml(song.title)}</span>
+            <span class="conti-song-title">${escapeHtml(displayTitle)}</span>
             ${song.key ? `<span class="conti-badge">${escapeHtml(song.key)}</span>` : ""}
           </div>
           <div class="conti-meta">
@@ -1116,24 +1143,28 @@
 
       for (let i = 0; i < totalSlots; i++) {
         const songId = conti.paneAssignments[i] || "";
-        const song = conti.songs.find(s => s.id === songId);
+        const songIdx = conti.songs.findIndex(s => s.id === songId);
+        const song = songIdx !== -1 ? conti.songs[songIdx] : null;
         const zoom = conti.paneZooms[i] || 1;
+        const isZoomed = zoom > 1.01;
 
         const pane = document.createElement("section");
         pane.className = "pane";
 
         let optionsHtml = `<option value="">-- 슬롯 ${i + 1} 곡 선택 --</option>`;
-        conti.songs.forEach(s => {
-          optionsHtml += `<option value="${s.id}" ${s.id === songId ? "selected" : ""}>${escapeHtml(s.title)} ${s.key ? `(${escapeHtml(s.key)})` : ""}</option>`;
+        conti.songs.forEach((s, idx) => {
+          const optLabel = `${idx + 1}. ${normalizeTitle(s.title)} ${s.key ? `(${s.key})` : ""}`;
+          optionsHtml += `<option value="${s.id}" ${s.id === songId ? "selected" : ""}>${escapeHtml(optLabel)}</option>`;
         });
 
         let bodyHtml = "";
         if (!song) {
           bodyHtml = `<div class="empty-pane">상단 목록에서<br>슬롯 ${i + 1}에 띄울 곡을 선택하세요.</div>`;
         } else if (!song.url) {
+          const cleanTitle = `${songIdx + 1}. ${normalizeTitle(song.title)}`;
           bodyHtml = `
             <div class="empty-pane">
-              <strong>${escapeHtml(song.title)}</strong><br>
+              <strong>${escapeHtml(cleanTitle)}</strong><br>
               <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
               송폼: ${escapeHtml(song.memo || "송폼 메모 없음")}<br><br>
               ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 등록하기</button>` : `<span style="font-size:0.78rem;">(리더가 아직 악보 이미지를 첨부하지 않았습니다)</span>`}
@@ -1143,8 +1174,13 @@
           const isPdf = song.url.toLowerCase().includes(".pdf") || song.url.includes("/preview");
           if (isPdf) {
             bodyHtml = `<iframe src="${escapeHtml(song.url)}"></iframe>`;
+          } else if (!isZoomed) {
+            // 기본 배율(1.0): 창 너비/높이에 맞춰 한눈에 다 보이도록 맞춤
+            bodyHtml = `<img class="fit-sheet" src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" />`;
           } else {
-            bodyHtml = `<img src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" style="transform: scale(${zoom});" />`;
+            // 확대 시: 창 크기를 기준으로 비율 확대하며 스크롤 이동 가능
+            const widthPct = Math.round(zoom * 100);
+            bodyHtml = `<img class="zoomed-sheet" src="${escapeHtml(song.url)}" alt="${escapeHtml(song.title)}" style="width: ${widthPct}%;" />`;
           }
         }
 
@@ -1152,12 +1188,13 @@
           <div class="pane-header">
             <select onchange="assignSongToPane(${i}, this.value)">${optionsHtml}</select>
             <div class="pane-tools">
-              <button class="btn" onclick="zoomPane(${i}, -0.15)" title="축소">-</button>
-              <button class="btn" onclick="zoomPane(${i}, 0.15)" title="확대">+</button>
+              <button class="btn" onclick="zoomPane(${i}, -0.25)" title="축소/창맞춤">-</button>
+              <button class="btn" onclick="resetPaneZoom(${i})" title="기본 창 맞춤">${Math.round(zoom * 100)}%</button>
+              <button class="btn" onclick="zoomPane(${i}, 0.25)" title="확대">+</button>
               <button class="btn" onclick="focusSinglePane(${i})" title="1분할로 크게 보기">⤢</button>
             </div>
           </div>
-          <div class="pane-body">${bodyHtml}</div>
+          <div class="pane-body ${isZoomed ? "zoomed" : ""}">${bodyHtml}</div>
         `;
         container.appendChild(pane);
       }
@@ -1208,8 +1245,16 @@
 
     function zoomPane(paneIndex, delta) {
       const conti = getCurrentConti();
-      const next = Math.min(2.5, Math.max(0.5, (conti.paneZooms[paneIndex] || 1) + delta));
+      const current = conti.paneZooms[paneIndex] || 1;
+      const next = Math.min(3.0, Math.max(1.0, current + delta));
       conti.paneZooms[paneIndex] = Number(next.toFixed(2));
+      if (currentRole === "leader") saveAppState();
+      renderGridPanes(conti);
+    }
+
+    function resetPaneZoom(paneIndex) {
+      const conti = getCurrentConti();
+      conti.paneZooms[paneIndex] = 1;
       if (currentRole === "leader") saveAppState();
       renderGridPanes(conti);
     }
@@ -1227,6 +1272,7 @@
       const targetSong = conti.paneAssignments[paneIndex];
       if (targetSong) {
         conti.paneAssignments[0] = targetSong;
+        conti.paneZooms[0] = 1;
         if (currentRole === "leader") saveAppState();
       }
       setLayout(1);
@@ -1295,12 +1341,11 @@
 
       const conti = getCurrentConti();
       const matched = findSheetInDbByTitle(cleanTitle);
-      const orderPrefix = `${conti.songs.length + 1}. `;
       const newId = "song_" + Date.now();
 
       const newSong = {
         id: newId,
-        title: orderPrefix + (matched ? matched.title : cleanTitle),
+        title: matched ? matched.title : cleanTitle,
         key: matched ? matched.key : "",
         memo: matched ? matched.memo : "",
         url: matched ? matched.url : ""
@@ -1311,6 +1356,7 @@
       const emptySlot = conti.paneAssignments.findIndex(v => !v);
       if (emptySlot !== -1) {
         conti.paneAssignments[emptySlot] = newId;
+        conti.paneZooms[emptySlot] = 1;
       } else {
         conti.paneAssignments.push(newId);
         conti.paneZooms.push(1);
@@ -1364,7 +1410,7 @@
         document.getElementById("sheet-editor-title").textContent = "곡 정보 및 악보 수정/재첨부";
         document.getElementById("sheet-editor-save-btn").textContent = "저장 및 악보 DB 반영";
         document.getElementById("editor-target-id").value = song.id;
-        document.getElementById("input-title").value = song.title;
+        document.getElementById("input-title").value = normalizeTitle(song.title);
         document.getElementById("input-key").value = song.key || "";
         document.getElementById("input-memo").value = song.memo || "";
         document.getElementById("input-url").value = song.url.startsWith("data:") ? "" : song.url;
@@ -1419,7 +1465,7 @@
       if (!requireLeader()) return;
       const mode = document.getElementById("editor-mode").value;
       const id = document.getElementById("editor-target-id").value;
-      const title = document.getElementById("input-title").value.trim();
+      const title = normalizeTitle(document.getElementById("input-title").value.trim());
       const key = document.getElementById("input-key").value.trim();
       const memo = document.getElementById("input-memo").value.trim();
       const urlInput = document.getElementById("input-url").value.trim();
@@ -1432,10 +1478,11 @@
 
       if (mode === "db") {
         upsertSheetDatabase({ title, key, memo, url: finalUrl }, id);
-        const cleanTitle = normalizeTitle(title).toLowerCase();
+        const cleanTitle = title.toLowerCase();
         appState.contis.forEach(c => {
           c.songs.forEach(s => {
             if (normalizeTitle(s.title).toLowerCase() === cleanTitle) {
+              s.title = title;
               s.key = key;
               s.memo = memo;
               s.url = finalUrl;
@@ -1675,10 +1722,9 @@
       if (!item) return;
       const conti = getCurrentConti();
       const newId = "song_" + Date.now();
-      const orderPrefix = `${conti.songs.length + 1}. `;
       const newSong = {
         id: newId,
-        title: orderPrefix + item.title,
+        title: item.title,
         key: item.key,
         memo: item.memo,
         url: item.url
@@ -1688,6 +1734,7 @@
       const emptySlot = conti.paneAssignments.findIndex(v => !v);
       if (emptySlot !== -1) {
         conti.paneAssignments[emptySlot] = newId;
+        conti.paneZooms[emptySlot] = 1;
       } else {
         conti.paneAssignments.push(newId);
         conti.paneZooms.push(1);
@@ -1699,12 +1746,25 @@
       showToast(`'${item.title}' 곡이 현재 콘티에 추가되었습니다.`);
     }
 
-    /* 리더 전용: 자동 저장 + 공유 팝업 */
+    /* 리더 전용: 깔끔한 콘티 텍스트 생성 + 공유 및 기기 백업 */
+    function buildCleanShareText() {
+      const conti = getCurrentConti();
+      const siteUrl = window.location.href.split("#")[0];
+      const songLines = conti.songs.map((s, i) => {
+        const cleanTitle = normalizeTitle(s.title);
+        const keyPart = s.key ? ` (${s.key})` : "";
+        const memoPart = s.memo ? `\n   └ 송폼: ${s.memo}` : "";
+        return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}`;
+      }).join("\n");
+
+      return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 악보 뷰어 접속: ${siteUrl}\n(팀원 비밀번호: ch3)`;
+    }
+
     async function handleAutoSaveAndShare() {
       if (!requireLeader()) return;
       saveAppState();
-      const jsonStr = JSON.stringify(appState);
-      document.getElementById("share-data-box").value = jsonStr;
+      document.getElementById("clean-share-preview").value = buildCleanShareText();
+      document.getElementById("share-data-box").value = "";
       document.getElementById("share-modal").classList.add("open");
       showToast("모든 콘티와 악보 DB가 자동 저장되었습니다.");
       await triggerNativeShare();
@@ -1713,28 +1773,31 @@
     async function triggerNativeShare() {
       if (!requireLeader()) return;
       const conti = getCurrentConti();
-      const jsonStr = JSON.stringify(appState);
-      const summaryText = `[호산나 초등3부 찬양팀 콘티] ${conti.date} ${conti.title}\n` +
-        conti.songs.map((s, i) => `${i + 1}. ${s.title} (${s.key || "-"})`).join("\n") +
-        `\n\n--- 백업 데이터(앱 내 붙여넣기용) ---\n${jsonStr}`;
+      const cleanText = buildCleanShareText();
 
       if (navigator.share) {
         try {
           await navigator.share({
             title: `${conti.date} ${conti.title}`,
-            text: summaryText
+            text: cleanText
           });
         } catch (err) {}
       } else {
-        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 옵션을 이용해 주세요.");
+        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 '콘티 텍스트 복사'를 이용해 주세요.");
       }
     }
 
-    function copyShareData() {
-      const box = document.getElementById("share-data-box");
+    function copyCleanShareText() {
+      const box = document.getElementById("clean-share-preview");
       box.select();
       navigator.clipboard.writeText(box.value);
-      showToast("전체 백업 데이터가 클립보드에 복사되었습니다.");
+      showToast("깔끔한 콘티 메시지가 복사되었습니다.");
+    }
+
+    function copyBackupJson() {
+      const jsonStr = JSON.stringify(appState);
+      navigator.clipboard.writeText(jsonStr);
+      showToast("전체 백업 데이터(JSON)가 클립보드에 복사되었습니다.");
     }
 
     function downloadBackupJson() {
@@ -1759,7 +1822,7 @@
         saveAppState();
         renderAll();
         closeShareModal();
-        showToast("콘티 및 악보 DB 데이터를 성공적으로 불러왔습니다.");
+        showToast("콘티 및 악보 DB 데이터를 성공적으로 복원했습니다.");
       } catch (e) {
         alert("올바른 백업 JSON 데이터 형식이 아닙니다.");
       }
@@ -1779,3 +1842,5 @@
   </script>
 </body>
 </html>
+
+ㄱ
