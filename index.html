@@ -71,17 +71,6 @@
       line-height: 1.5;
     }
 
-    .sync-notice {
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.45);
-      color: #6ee7b7;
-      font-size: 0.8rem;
-      padding: 8px 10px;
-      border-radius: 8px;
-      margin-bottom: 14px;
-      display: none;
-    }
-
     .pw-input-wrap {
       position: relative;
       display: flex;
@@ -176,7 +165,7 @@
       color: #6ee7b7;
     }
 
-    .save-status-badge {
+    .cloud-badge {
       padding: 4px 8px;
       border-radius: 6px;
       font-size: 0.73rem;
@@ -184,6 +173,19 @@
       background: rgba(59, 130, 246, 0.14);
       border: 1px solid rgba(59, 130, 246, 0.45);
       color: #93c5fd;
+      cursor: pointer;
+    }
+
+    .cloud-badge.connected {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .cloud-badge.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
     }
 
     .date-badge-btn {
@@ -575,14 +577,6 @@
       margin: auto;
     }
 
-    .pane-body iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-      background: #fff;
-      border-radius: 4px;
-    }
-
     .empty-pane {
       margin: auto;
       text-align: center;
@@ -788,9 +782,6 @@
         팀원 비밀번호는 <strong>콘티·악보 열람</strong>이 가능하며,<br>
         리더 비밀번호는 <strong>모든 편집 및 DB 관리</strong>가 가능합니다.
       </p>
-      <div id="sync-link-notice" class="sync-notice">
-        📩 리더가 공유한 최신 콘티 데이터가 연결되었습니다.<br>비밀번호를 입력하면 바로 열립니다.
-      </div>
       <div class="pw-input-wrap">
         <input type="password" id="passcode-input" placeholder="비밀번호 입력" autocomplete="off" autocapitalize="none" onkeyup="if(event.key==='Enter') checkPasscode()" />
         <button type="button" class="pw-toggle-btn" onclick="togglePasscodeVisibility()" title="비밀번호 보기/숨기기">👁</button>
@@ -806,21 +797,22 @@
       <button class="btn" onclick="toggleSidebar()">☰ 콘티목록</button>
       <span class="team-title">호산나 초등3부 찬양팀</span>
       <button class="date-badge-btn" onclick="openDateArchiveModal()" title="날짜별 콘티 선택">
-        📅 <span id="current-date-label">2026-12-20 주일예배</span> ▾
+        📅 <span id="current-date-label">2026-12-27 주일예배</span> ▾
       </button>
       <span id="role-status-badge" class="role-badge member">팀원 열람 모드</span>
-      <span id="save-status-badge" class="save-status-badge leader-only">✓ 자동저장 준비됨</span>
+      <span id="cloud-status-badge" class="cloud-badge warn" onclick="openCloudConfigModal()" title="Firebase 클라우드 연결 상태">☁️ 클라우드 미연결</span>
     </div>
 
     <div class="header-right">
       <button class="btn" id="btn-layout-1" onclick="setLayout(1)">1분할</button>
       <button class="btn" id="btn-layout-2" onclick="setLayout(2)">2분할</button>
       <button class="btn active" id="btn-layout-4" onclick="setLayout(4)">4분할+</button>
+      <button class="btn" onclick="pullFromFirebase(true)" title="클라우드에서 최신 콘티와 악보 새로고침">🔄 동기화</button>
       <button class="btn" onclick="openDbModal()">🔍 악보 DB</button>
       <button class="btn btn-primary leader-only" onclick="openQuickContiModal()">+ 콘티 곡 추가</button>
-      <button class="btn btn-save leader-only" onclick="manualSaveConti()">💾 저장</button>
+      <button class="btn btn-save leader-only" onclick="manualSaveAndPush()">💾 저장·동기화</button>
       <button class="btn btn-trash leader-only" onclick="openTrashModal()">🗑 휴지통 (<span id="trash-count-badge">0</span>)</button>
-      <button class="btn btn-success leader-only" onclick="handleAutoSaveAndShare()">📤 공유/백업</button>
+      <button class="btn btn-success leader-only" onclick="handleShareModal()">📤 공유/백업</button>
       <button class="btn btn-logout" onclick="logoutRole()">🚪 로그아웃</button>
     </div>
   </header>
@@ -841,7 +833,7 @@
       </div>
       <div class="conti-list" id="conti-list"></div>
       <div class="sidebar-footer leader-only">
-        <button class="btn btn-save" style="flex:1; justify-content:center;" onclick="manualSaveConti()">💾 현재 콘티 저장</button>
+        <button class="btn btn-save" style="flex:1; justify-content:center;" onclick="manualSaveAndPush()">💾 저장·동기화</button>
       </div>
     </aside>
 
@@ -878,7 +870,7 @@
     </div>
   </div>
 
-  <!-- 1-B. 리더 전용: 악보 등록 및 수정 모달 (이미지 파일 첨부 전용) -->
+  <!-- 1-B. 리더 전용: 악보 등록 및 수정 모달 (이미지 파일 첨부 전용 + 자동 최적화) -->
   <div class="modal-backdrop" id="sheet-editor-modal">
     <div class="modal">
       <div class="modal-header">
@@ -906,7 +898,7 @@
       </div>
 
       <div class="form-group">
-        <label>악보 이미지 파일 첨부 (사진 보관함 / 파일 선택)</label>
+        <label>악보 이미지 파일 첨부 (자동 경량화되어 팀원 폰에도 즉시 표시됩니다)</label>
         <input type="file" id="input-file" accept="image/*" onchange="handleLocalImage(event)" />
       </div>
 
@@ -919,7 +911,7 @@
 
       <div class="modal-footer">
         <button class="btn" onclick="closeSheetEditorModal()">취소</button>
-        <button class="btn btn-primary" id="sheet-editor-save-btn" onclick="saveSheetEditor()">악보 저장하기</button>
+        <button class="btn btn-primary" id="sheet-editor-save-btn" onclick="saveSheetEditor()">악보 저장·동기화</button>
       </div>
     </div>
   </div>
@@ -933,7 +925,7 @@
       </div>
       <div class="leader-only" style="display:flex; gap:6px; flex-wrap:wrap;">
         <input type="date" id="new-conti-date" style="background:#111317; border:1px solid var(--border-color); color:var(--text-main); padding:7px 8px; border-radius:6px;" />
-        <input type="text" id="new-conti-label" placeholder="예배명 (예: 주일 2부, 수련회 첫째날)" style="flex:1; min-width:140px; background:#111317; border:1px solid var(--border-color); color:var(--text-main); padding:7px 10px; border-radius:6px;" />
+        <input type="text" id="new-conti-label" placeholder="예배명 (예: 주일예배 콘티)" style="flex:1; min-width:140px; background:#111317; border:1px solid var(--border-color); color:var(--text-main); padding:7px 10px; border-radius:6px;" />
         <button class="btn btn-primary" onclick="createNewDateConti()">새 날짜 생성</button>
       </div>
       <div id="date-archive-list" style="display:flex; flex-direction:column; gap:8px; max-height:52dvh; overflow-y:auto;"></div>
@@ -975,36 +967,40 @@
     </div>
   </div>
 
-  <!-- 5. 리더 전용: 콘티 데이터 포함 전용 공유 링크 & 기기 백업 팝업 -->
+  <!-- 5. 리더 전용: 공유 / 백업 / 클라우드 설정 팝업 -->
   <div class="modal-backdrop" id="share-modal">
     <div class="modal">
       <div class="modal-header">
-        <h3>📤 전용 링크 공유 및 기기 백업</h3>
+        <h3>📤 콘티 공유 · 클라우드 연동 · 백업</h3>
         <button class="btn" onclick="closeShareModal()">✕</button>
       </div>
       <p style="font-size:0.83rem; color:var(--text-muted); line-height:1.45;">
-        현재 작성한 콘티 데이터(제목·코드·송폼·영상 링크)가 <strong>전용 접속 링크 안에 자동으로 압축 포함</strong>됩니다. 팀원이 링크를 열고 <strong>ch3</strong>을 입력하면 작성한 콘티가 즉시 열립니다.
+        Firebase 클라우드가 연결되어 있으면 리더가 <strong>💾 저장·동기화</strong>를 누를 때마다 모든 팀원 폰에 27일 콘티와 악보 이미지가 자동 반영됩니다.
       </p>
-      <div id="share-image-warning" style="display:none; background:rgba(245,158,11,0.14); border:1px solid #f59e0b; color:#fcd34d; font-size:0.78rem; padding:8px 10px; border-radius:8px; line-height:1.4;"></div>
       <div class="form-group">
-        <label>팀원에게 전송될 콘티 및 전용 동기화 링크</label>
+        <label>팀원 카톡방 공지용 콘티 메시지</label>
         <textarea id="clean-share-preview" rows="6" readonly></textarea>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 카톡/앱으로 전용링크 공유</button>
-        <button class="btn" style="flex:1; justify-content:center;" onclick="copyCleanShareText()">📋 메시지+전용링크 복사</button>
-      </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn" style="flex:1; justify-content:center;" onclick="copyShareUrlOnly()">🔗 전용 링크 주소만 복사</button>
+        <button class="btn btn-primary" style="flex:1; justify-content:center;" onclick="triggerNativeShare()">📲 카톡/앱으로 콘티 공유</button>
+        <button class="btn" style="flex:1; justify-content:center;" onclick="copyCleanShareText()">📋 콘티 메시지 복사</button>
       </div>
       <hr style="border:none; border-top:1px solid var(--border-color); margin:4px 0;" />
       <div class="form-group">
-        <label>악보 이미지 포함 전체 데이터 백업/복원 (JSON)</label>
+        <label>☁️ Firebase Realtime Database 주소 설정</label>
+        <div style="display:flex; gap:6px;">
+          <input type="url" id="firebase-url-input" placeholder="https://프로젝트명-default-rtdb.firebaseio.com" style="flex:1;" />
+          <button class="btn btn-save" onclick="saveFirebaseUrlFromInput()">연결 및 동기화</button>
+        </div>
+      </div>
+      <hr style="border:none; border-top:1px solid var(--border-color); margin:4px 0;" />
+      <div class="form-group">
+        <label>전체 데이터 수동 백업/복원 (JSON)</label>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
           <button class="btn" style="flex:1; justify-content:center;" onclick="copyBackupJson()">백업 데이터 복사</button>
           <button class="btn" style="flex:1; justify-content:center;" onclick="downloadBackupJson()">백업 파일(.json) 저장</button>
         </div>
-        <textarea id="share-data-box" rows="3" placeholder="다른 기기에서 복사한 백업 JSON 데이터를 붙여넣고 '데이터 복원'을 누르세요."></textarea>
+        <textarea id="share-data-box" rows="2" placeholder="복원할 JSON 데이터를 붙여넣고 '백업 데이터 복원'을 누르세요."></textarea>
       </div>
       <div class="modal-footer">
         <button class="btn btn-success" onclick="importShareData()">📥 백업 데이터 복원</button>
@@ -1033,194 +1029,201 @@
   <div class="toast" id="toast-msg"></div>
 
   <script>
+    /* =========================================================================
+       [중요] 아래 따옴표 안에 Firebase Realtime Database 주소를 입력하면
+       리더와 모든 팀원 기기가 별도 설정 없이 실시간으로 자동 동기화됩니다.
+       예: "https://hosanna-ch3-default-rtdb.asia-southeast1.firebasedatabase.app"
+       ========================================================================= */
+    const DEFAULT_FIREBASE_URL = "https://hosanna-ch3-default-rtdb.firebaseio.com";
+
     const MEMBER_PASSCODE = "ch3";
     const LEADER_PASSCODE = "ch3*";
     const SESSION_ROLE_KEY = "hosanna_ch3_role";
     const STORAGE_KEY = "worship_conti_suite_v3";
+    const FIREBASE_URL_KEY = "hosanna_ch3_firebase_url";
+    const CLOUD_NODE_PATH = "hosanna_ch3_worship_state.json";
 
     let currentRole = "member";
     let appState = {
       currentContiId: "conti_default",
       contis: [],
       sheetDatabase: [],
-      trash: []
+      trash: [],
+      updatedAt: 0
     };
 
     let currentLayout = 4;
     let tempImageDataUrl = "";
-    let loadedFromSharedLink = false;
+    let isSyncing = false;
+
+    function getFirebaseBaseUrl() {
+      const saved = (localStorage.getItem(FIREBASE_URL_KEY) || "").trim();
+      const raw = saved || DEFAULT_FIREBASE_URL.trim();
+      return raw.replace(/\/+$/, "");
+    }
+
+    function updateCloudBadge(statusType, text) {
+      const el = document.getElementById("cloud-status-badge");
+      if (!el) return;
+      el.className = `cloud-badge ${statusType}`;
+      el.textContent = text;
+    }
 
     /* ============================================================
-       URL 해시(#sync=...) 기반 무서버 콘티 데이터 인코딩 / 디코딩
+       Firebase Realtime Database REST API 연동 (추가 SDK 로딩 불필요)
        ============================================================ */
-    function encodeUtf8ToBase64Url(str) {
-      const bytes = new TextEncoder().encode(str);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) {
-        bin += String.fromCharCode(bytes[i]);
-      }
-      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    }
-
-    function decodeBase64UrlToUtf8(b64url) {
-      let b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
-      while (b64.length % 4) b64 += "=";
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) {
-        bytes[i] = bin.charCodeAt(i);
-      }
-      return new TextDecoder().decode(bytes);
-    }
-
-    function buildDedicatedShareUrl() {
-      const baseUrl = window.location.href.split("#")[0].split("?")[0];
-      const current = getCurrentConti();
-
-      // URL 길이 한도 내에서 모든 날짜 콘티(텍스트 정보)와 악보 DB(텍스트 정보)를 압축해 담음
-      const compactContis = appState.contis.map(c => ({
-        i: c.id,
-        d: c.date,
-        t: c.title,
-        s: (c.songs || []).map(song => ({
-          i: song.id,
-          t: normalizeTitle(song.title),
-          k: song.key || "",
-          m: song.memo || "",
-          v: song.videoUrl || "",
-          // 외부 http 이미지 링크인 경우만 포함, base64 대용량 데이터는 URL 초과 방지를 위해 제외
-          u: (song.url && !song.url.startsWith("data:")) ? song.url : ""
-        })),
-        p: c.paneAssignments || ["", "", "", ""]
-      }));
-
-      const compactDb = appState.sheetDatabase.map(d => ({
-        i: d.dbId,
-        t: d.title,
-        k: d.key || "",
-        m: d.memo || "",
-        v: d.videoUrl || "",
-        u: (d.url && !d.url.startsWith("data:")) ? d.url : ""
-      }));
-
-      const payloadObj = {
-        v: 1,
-        cur: current ? current.id : "",
-        c: compactContis,
-        db: compactDb
-      };
-
-      const encoded = encodeUtf8ToBase64Url(JSON.stringify(payloadObj));
-      return `${baseUrl}#sync=${encoded}`;
-    }
-
-    function tryImportFromUrlHash() {
-      const hash = window.location.hash || "";
-      if (!hash.includes("sync=")) return false;
-
-      try {
-        const match = hash.match(/sync=([A-Za-z0-9\-_]+)/);
-        if (!match || !match[1]) return false;
-
-        const jsonStr = decodeBase64UrlToUtf8(match[1]);
-        const parsed = JSON.parse(jsonStr);
-        if (!parsed || !Array.isArray(parsed.c) || parsed.c.length === 0) return false;
-
-        // 기존 기기에 저장된 로컬 이미지(data:image/...)가 있다면 제목 기준으로 유지 병합
-        const existingLocalUrlMap = {};
-        if (Array.isArray(appState.sheetDatabase)) {
-          appState.sheetDatabase.forEach(d => {
-            if (d.url && d.url.startsWith("data:")) {
-              existingLocalUrlMap[normalizeTitle(d.t || d.title).toLowerCase()] = d.url;
-            }
-          });
-        }
-
-        const restoredContis = parsed.c.map(c => ({
-          id: c.i || ("conti_" + Date.now()),
-          date: c.d || new Date().toISOString().slice(0, 10),
-          title: c.t || "찬양 콘티",
-          songs: (c.s || []).map((s, idx) => {
-            const cleanT = normalizeTitle(s.t);
-            const fallbackLocalImg = existingLocalUrlMap[cleanT.toLowerCase()] || "";
-            return {
-              id: s.i || ("s_" + idx + "_" + Date.now()),
-              title: cleanT,
-              key: s.k || "",
-              memo: s.m || "",
-              videoUrl: s.v || "",
-              url: s.u || fallbackLocalImg
-            };
-          }),
-          paneAssignments: Array.isArray(c.p) ? c.p : ["", "", "", ""],
-          paneZooms: new Array(Math.max(4, (c.p || []).length)).fill(1)
-        }));
-
-        const restoredDb = Array.isArray(parsed.db)
-          ? parsed.db.map(d => {
-              const cleanT = normalizeTitle(d.t);
-              return {
-                dbId: d.i || ("db_" + Date.now()),
-                title: cleanT,
-                key: d.k || "",
-                memo: d.m || "",
-                videoUrl: d.v || "",
-                url: d.u || existingLocalUrlMap[cleanT.toLowerCase()] || "",
-                updatedAt: new Date().toISOString().slice(0, 10)
-              };
-            })
-          : [];
-
-        appState.contis = restoredContis;
-        appState.currentContiId = parsed.cur || restoredContis[0].id;
-        if (restoredDb.length > 0) {
-          appState.sheetDatabase = restoredDb;
-        }
-        if (!Array.isArray(appState.trash)) appState.trash = [];
-
-        saveAppState("공유콘티 동기화됨");
-        loadedFromSharedLink = true;
-        return true;
-      } catch (e) {
-        console.warn("공유 링크 파싱 오류:", e);
+    async function pushToFirebase(silent = false) {
+      const baseUrl = getFirebaseBaseUrl();
+      if (!baseUrl) {
+        updateCloudBadge("warn", "☁️ 클라우드 미연결");
         return false;
       }
+      if (isSyncing) return false;
+
+      isSyncing = true;
+      updateCloudBadge("", "☁️ 클라우드 저장중...");
+      appState.updatedAt = Date.now();
+
+      try {
+        const res = await fetch(`${baseUrl}/${CLOUD_NODE_PATH}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(appState)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        updateCloudBadge("connected", `☁️ 동기화됨 (${hh}:${mm})`);
+        if (!silent) showToast("모든 팀원 기기와 클라우드에 저장·동기화되었습니다.");
+        return true;
+      } catch (err) {
+        console.error("Firebase 업로드 오류:", err);
+        updateCloudBadge("warn", "⚠️ 클라우드 오류");
+        if (!silent) showToast("클라우드 업로드에 실패했습니다. Firebase 주소 및 권한 규칙을 확인해 주세요.");
+        return false;
+      } finally {
+        isSyncing = false;
+      }
     }
 
-    window.addEventListener("DOMContentLoaded", () => {
+    async function pullFromFirebase(manualTrigger = false) {
+      const baseUrl = getFirebaseBaseUrl();
+      if (!baseUrl) {
+        updateCloudBadge("warn", "☁️ 클라우드 미연결");
+        if (manualTrigger) {
+          if (currentRole === "leader") {
+            openCloudConfigModal();
+          } else {
+            showToast("리더가 아직 클라우드 주소를 연결하지 않았습니다.");
+          }
+        }
+        return false;
+      }
+
+      if (isSyncing) return false;
+      isSyncing = true;
+      updateCloudBadge("", "☁️ 불러오는 중...");
+
+      try {
+        const res = await fetch(`${baseUrl}/${CLOUD_NODE_PATH}?t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cloudData = await res.json();
+
+        if (cloudData && Array.isArray(cloudData.contis) && cloudData.contis.length > 0) {
+          // 리더 모드에서 방금 수정한 로컬 데이터가 더 최신이고 수동 새로고침이 아니면 덮어쓰지 않음
+          const localTime = Number(appState.updatedAt || 0);
+          const cloudTime = Number(cloudData.updatedAt || 0);
+
+          if (currentRole === "member" || manualTrigger || cloudTime >= localTime) {
+            if (!Array.isArray(cloudData.sheetDatabase)) cloudData.sheetDatabase = [];
+            if (!Array.isArray(cloudData.trash)) cloudData.trash = [];
+
+            // 팀원 열람 중에는 보고 있던 날짜 탭이 있다면 유지, 없으면 리더의 최신 선택 날짜로 이동
+            const prevSelectedId = appState.currentContiId;
+            appState = cloudData;
+            if (currentRole === "member" && prevSelectedId && appState.contis.some(c => c.id === prevSelectedId)) {
+              appState.currentContiId = prevSelectedId;
+            }
+
+            saveLocalOnly();
+            renderAll();
+            if (manualTrigger) showToast("최신 콘티와 악보 이미지를 불러왔습니다.");
+          }
+        } else if (currentRole === "leader" && appState.contis.length > 0) {
+          // 클라우드가 비어 있으면 리더의 현재 데이터를 초기 업로드
+          isSyncing = false;
+          await pushToFirebase(true);
+          return true;
+        }
+
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        updateCloudBadge("connected", `☁️ 연결됨 (${hh}:${mm})`);
+        return true;
+      } catch (err) {
+        console.error("Firebase 다운로드 오류:", err);
+        updateCloudBadge("warn", "⚠️ 연결 실패");
+        if (manualTrigger) showToast("클라우드에서 데이터를 가져오지 못했습니다.");
+        return false;
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    function openCloudConfigModal() {
+      if (!requireLeader()) return;
+      handleShareModal();
+      setTimeout(() => document.getElementById("firebase-url-input").focus(), 60);
+    }
+
+    async function saveFirebaseUrlFromInput() {
+      if (!requireLeader()) return;
+      const val = document.getElementById("firebase-url-input").value.trim().replace(/\/+$/, "");
+      if (!val) {
+        localStorage.removeItem(FIREBASE_URL_KEY);
+        updateCloudBadge("warn", "☁️ 클라우드 미연결");
+        showToast("클라우드 주소가 해제되었습니다.");
+        return;
+      }
+      if (!/^https:\/\/.+/i.test(val)) {
+        alert("https:// 로 시작하는 올바른 Firebase Realtime Database 주소를 입력해 주세요.");
+        return;
+      }
+      localStorage.setItem(FIREBASE_URL_KEY, val);
+      const ok = await pushToFirebase(false);
+      if (ok) {
+        closeShareModal();
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("new-conti-date").value = new Date().toISOString().slice(0, 10);
       document.getElementById("sidebar").classList.add("collapsed");
 
-      // 1. 먼저 기기 내 로컬 데이터 로드
       loadAppState();
 
-      // 2. 공유 링크(#sync=...)로 접속했다면 링크 안의 최신 콘티 데이터를 즉시 병합/적용
-      const synced = tryImportFromUrlHash();
-      if (synced) {
-        const notice = document.getElementById("sync-link-notice");
-        if (notice) notice.style.display = "block";
-      }
-
-      // 3. 세션 로그인 상태 확인
       const savedRole = sessionStorage.getItem(SESSION_ROLE_KEY);
       if (savedRole === "leader" || savedRole === "member") {
         applyRole(savedRole);
         document.getElementById("lock-screen").style.display = "none";
-        if (synced) {
-          showToast("리더가 공유한 최신 콘티가 자동으로 열렸습니다!");
-        }
       } else {
         document.getElementById("lock-screen").style.display = "flex";
       }
 
       renderAll();
-    });
 
-    window.addEventListener("hashchange", () => {
-      if (tryImportFromUrlHash()) {
-        renderAll();
-        showToast("공유 링크의 콘티 데이터가 반영되었습니다.");
-      }
+      // 앱 시작 시 클라우드에서 최신 데이터 자동 동기화
+      await pullFromFirebase(false);
+
+      // 앱 화면으로 다시 돌아올 때(백그라운드 복귀) 최신 콘티 자동 확인
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          pullFromFirebase(false);
+        }
+      });
     });
 
     function showToast(msg) {
@@ -1228,7 +1231,7 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.style.display = "none"; }, 2800);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
     }
 
     function closeAllModals() {
@@ -1257,7 +1260,7 @@
       }
     }
 
-    function checkPasscode() {
+    async function checkPasscode() {
       const rawInput = document.getElementById("passcode-input").value;
       const cleaned = rawInput.replace(/\s+/g, "").toLowerCase();
 
@@ -1268,10 +1271,8 @@
         document.getElementById("lock-error").style.display = "none";
         document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
-        showToast(loadedFromSharedLink
-          ? "리더 관리 모드로 로그인 및 공유 콘티가 동기화되었습니다."
-          : "리더 관리 모드로 로그인되었습니다."
-        );
+        showToast("리더 관리 모드로 로그인되었습니다.");
+        await pullFromFirebase(false);
       } else if (cleaned === MEMBER_PASSCODE) {
         sessionStorage.setItem(SESSION_ROLE_KEY, "member");
         applyRole("member");
@@ -1279,10 +1280,8 @@
         document.getElementById("lock-error").style.display = "none";
         document.getElementById("sidebar").classList.add("collapsed");
         renderAll();
-        showToast(loadedFromSharedLink
-          ? "리더가 공유한 콘티가 열렸습니다!"
-          : "팀원 열람 모드로 로그인되었습니다."
-        );
+        showToast("팀원 열람 모드로 로그인되었습니다.");
+        await pullFromFirebase(false);
       } else {
         document.getElementById("lock-error").style.display = "block";
       }
@@ -1380,37 +1379,44 @@
           }
         ],
         sheetDatabase: initialDb,
-        trash: []
+        trash: [],
+        updatedAt: 0
       };
-      saveAppState();
+      saveLocalOnly();
     }
 
-    function saveAppState(label = "자동저장됨") {
+    function saveLocalOnly() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-        const statusEl = document.getElementById("save-status-badge");
-        if (statusEl) {
-          const now = new Date();
-          const hh = String(now.getHours()).padStart(2, "0");
-          const mm = String(now.getMinutes()).padStart(2, "0");
-          const ss = String(now.getSeconds()).padStart(2, "0");
-          statusEl.textContent = `✓ ${label} (${hh}:${mm}:${ss})`;
-        }
       } catch (e) {
         alert("브라우저 저장 용량이 가득 찼습니다. 휴지통 비우기 또는 사용하지 않는 오래된 악보 이미지를 정리해 주세요.");
       }
       updateTrashBadge();
     }
 
-    function manualSaveConti() {
+    async function saveAppState(autoCloudSync = true) {
+      appState.updatedAt = Date.now();
+      saveLocalOnly();
+      if (autoCloudSync && currentRole === "leader" && getFirebaseBaseUrl()) {
+        await pushToFirebase(true);
+      }
+    }
+
+    async function manualSaveAndPush() {
       if (!requireLeader()) return;
       const conti = getCurrentConti();
       if (conti && Array.isArray(conti.songs)) {
         conti.songs.forEach(s => upsertSheetDatabase(s));
       }
-      saveAppState("저장완료");
+      appState.updatedAt = Date.now();
+      saveLocalOnly();
       renderAll();
-      showToast(`'${conti.date} ${conti.title}' 콘티와 악보 DB가 저장되었습니다.`);
+
+      if (getFirebaseBaseUrl()) {
+        await pushToFirebase(false);
+      } else {
+        showToast(`'${conti.date} ${conti.title}' 콘티가 기기에 저장되었습니다. (클라우드 미연결)`);
+      }
     }
 
     function updateTrashBadge() {
@@ -1544,7 +1550,7 @@
               <span style="color:#93c5fd;">${escapeHtml(song.key || "")}</span><br><br>
               송폼: ${escapeHtml(song.memo || "송폼 메모 없음")}<br><br>
               ${song.videoUrl ? `<a class="btn btn-video" style="margin-bottom:8px;" href="${escapeHtml(song.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 찬양 영상 보기</a><br>` : ""}
-              ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 첨부하기</button>` : `<span style="font-size:0.78rem;">(악보 이미지는 리더 기기에서 첨부할 수 있습니다)</span>`}
+              ${isLeader ? `<button class="btn btn-primary" onclick="openSheetEditorModal('conti', '${song.id}')">악보 이미지 첨부하기</button>` : `<span style="font-size:0.78rem;">(리더가 아직 악보 이미지를 첨부하지 않았습니다)</span>`}
             </div>
           `;
         } else if (!isZoomed) {
@@ -1575,7 +1581,7 @@
       const conti = getCurrentConti();
       conti.paneAssignments.push("");
       conti.paneZooms.push(1);
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(false);
       renderGridPanes(conti);
       showToast(`보기 창이 ${conti.paneAssignments.length}개로 늘어났습니다. 아래로 스크롤하세요.`);
     }
@@ -1588,7 +1594,7 @@
         conti.paneAssignments.push("");
         conti.paneZooms.push(1);
       }
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(false);
       renderGridPanes(conti);
     }
 
@@ -1601,7 +1607,7 @@
         conti.paneAssignments.push(conti.songs[i] ? conti.songs[i].id : "");
         conti.paneZooms.push(1);
       }
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(true);
       renderGridPanes(conti);
       document.getElementById("sidebar").classList.add("collapsed");
       showToast("콘티 순서대로 전체 화면에 배치했습니다.");
@@ -1611,7 +1617,7 @@
       const conti = getCurrentConti();
       conti.paneAssignments[paneIndex] = songId;
       conti.paneZooms[paneIndex] = 1;
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(false);
       renderGridPanes(conti);
     }
 
@@ -1620,14 +1626,14 @@
       const current = conti.paneZooms[paneIndex] || 1;
       const next = Math.min(3.0, Math.max(1.0, current + delta));
       conti.paneZooms[paneIndex] = Number(next.toFixed(2));
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(false);
       renderGridPanes(conti);
     }
 
     function resetPaneZoom(paneIndex) {
       const conti = getCurrentConti();
       conti.paneZooms[paneIndex] = 1;
-      if (currentRole === "leader") saveAppState();
+      if (currentRole === "leader") saveAppState(false);
       renderGridPanes(conti);
     }
 
@@ -1645,7 +1651,7 @@
       if (targetSong) {
         conti.paneAssignments[0] = targetSong;
         conti.paneZooms[0] = 1;
-        if (currentRole === "leader") saveAppState();
+        if (currentRole === "leader") saveAppState(false);
       }
       setLayout(1);
     }
@@ -1711,7 +1717,7 @@
       }
     }
 
-    function addSongToContiByTitle() {
+    async function addSongToContiByTitle() {
       if (!requireLeader()) return;
       const rawInput = document.getElementById("quick-conti-title").value.trim();
       const cleanTitle = normalizeTitle(rawInput);
@@ -1748,16 +1754,16 @@
         upsertSheetDatabase(newSong);
       }
 
-      saveAppState("자동저장됨");
       renderAll();
       closeQuickContiModal();
       showToast(matched
-        ? `'${matched.title}'의 악보·코드·송폼·영상이 자동 입력 및 저장되었습니다.`
-        : `'${cleanTitle}' 곡이 콘티에 추가 및 자동 저장되었습니다.`
+        ? `'${matched.title}'의 악보·코드·송폼·영상이 자동 입력되었습니다.`
+        : `'${cleanTitle}' 곡이 콘티에 추가되었습니다.`
       );
+      await saveAppState(true);
     }
 
-    /* 1-B. 리더 전용: 악보 등록 및 수정 */
+    /* 1-B. 리더 전용: 악보 등록 및 수정 + 이미지 자동 압축 */
     function openSheetEditorModal(mode = "db", targetId = "") {
       if (!requireLeader()) return;
 
@@ -1772,7 +1778,7 @@
           const item = appState.sheetDatabase.find(d => d.dbId === targetId);
           if (!item) return;
           document.getElementById("sheet-editor-title").textContent = "악보 수정 (제목 · 코드 · 송폼 · 영상 · 악보 이미지)";
-          document.getElementById("sheet-editor-save-btn").textContent = "악보 수정 저장";
+          document.getElementById("sheet-editor-save-btn").textContent = "악보 수정·동기화";
           document.getElementById("editor-target-id").value = item.dbId;
           document.getElementById("input-title").value = item.title;
           document.getElementById("input-key").value = item.key || "";
@@ -1781,7 +1787,7 @@
           tempImageDataUrl = item.url || "";
         } else {
           document.getElementById("sheet-editor-title").textContent = "새 악보 등록 (제목 · 코드 · 송폼 · 영상 · 악보 이미지)";
-          document.getElementById("sheet-editor-save-btn").textContent = "악보 DB에 저장";
+          document.getElementById("sheet-editor-save-btn").textContent = "악보 저장·동기화";
           document.getElementById("editor-target-id").value = "";
           document.getElementById("input-title").value = "";
           document.getElementById("input-key").value = "";
@@ -1793,7 +1799,7 @@
         const song = conti.songs.find(s => s.id === targetId);
         if (!song) return;
         document.getElementById("sheet-editor-title").textContent = "곡 정보 및 악보 이미지·영상 수정";
-        document.getElementById("sheet-editor-save-btn").textContent = "저장 및 악보 DB 반영";
+        document.getElementById("sheet-editor-save-btn").textContent = "저장·동기화";
         document.getElementById("editor-target-id").value = song.id;
         document.getElementById("input-title").value = normalizeTitle(song.title);
         document.getElementById("input-key").value = song.key || "";
@@ -1810,13 +1816,35 @@
       document.getElementById("sheet-editor-modal").classList.remove("open");
     }
 
+    /* 클라우드 빠른 동기화를 위한 이미지 자동 리사이즈 & 압축 */
     function handleLocalImage(event) {
       const file = event.target.files[0];
       if (!file) return;
+
       const reader = new FileReader();
       reader.onload = e => {
-        tempImageDataUrl = e.target.result;
-        updatePreviewBox();
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 1200;
+          let targetW = img.width;
+          let targetH = img.height;
+          if (targetW > maxWidth) {
+            targetH = Math.round((targetH * maxWidth) / targetW);
+            targetW = maxWidth;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          tempImageDataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          updatePreviewBox();
+          showToast("악보 이미지가 선명하게 최적화되었습니다.");
+        };
+        img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
@@ -1836,7 +1864,7 @@
       box.innerHTML = `<img src="${escapeHtml(tempImageDataUrl)}" alt="미리보기" /><br><button type="button" class="btn" onclick="clearAttachedSheet()">기존 악보 이미지 제거</button>`;
     }
 
-    function saveSheetEditor() {
+    async function saveSheetEditor() {
       if (!requireLeader()) return;
       const mode = document.getElementById("editor-mode").value;
       const id = document.getElementById("editor-target-id").value;
@@ -1866,10 +1894,10 @@
           });
         });
 
-        saveAppState("저장완료");
         renderAll();
         closeSheetEditorModal();
         showToast("악보 DB에 저장되었습니다.");
+        await saveAppState(true);
         return;
       }
 
@@ -1880,14 +1908,14 @@
         upsertSheetDatabase(conti.songs[idx]);
       }
 
-      saveAppState("저장완료");
       renderAll();
       closeSheetEditorModal();
       showToast("곡 정보 및 악보 이미지·영상이 저장되었습니다.");
+      await saveAppState(true);
     }
 
     /* 콘티 곡 삭제 -> 휴지통으로 이동 */
-    function deleteSong(id) {
+    async function deleteSong(id) {
       if (!requireLeader()) return;
       const conti = getCurrentConti();
       const song = conti.songs.find(s => s.id === id);
@@ -1904,12 +1932,12 @@
 
       conti.songs = conti.songs.filter(s => s.id !== id);
       conti.paneAssignments = conti.paneAssignments.map(v => (v === id ? "" : v));
-      saveAppState("자동저장됨");
       renderAll();
       showToast(`'${normalizeTitle(song.title)}' 곡을 휴지통으로 이동했습니다.`);
+      await saveAppState(true);
     }
 
-    function moveSong(index, direction) {
+    async function moveSong(index, direction) {
       if (!requireLeader()) return;
       const conti = getCurrentConti();
       const target = index + direction;
@@ -1917,8 +1945,8 @@
       const temp = conti.songs[index];
       conti.songs[index] = conti.songs[target];
       conti.songs[target] = temp;
-      saveAppState("자동저장됨");
       renderAll();
+      await saveAppState(true);
     }
 
     /* 날짜별 콘티 관리 */
@@ -1957,7 +1985,7 @@
       });
     }
 
-    function createNewDateConti() {
+    async function createNewDateConti() {
       if (!requireLeader()) return;
       const dateVal = document.getElementById("new-conti-date").value || new Date().toISOString().slice(0, 10);
       const labelVal = document.getElementById("new-conti-label").value.trim() || "주일예배 콘티";
@@ -1972,20 +2000,24 @@
       appState.contis.unshift(newConti);
       appState.currentContiId = newConti.id;
       document.getElementById("new-conti-label").value = "";
-      saveAppState("자동저장됨");
       renderAll();
       closeDateArchiveModal();
-      showToast(`${dateVal} 콘티가 생성 및 저장되었습니다.`);
+      showToast(`${dateVal} 콘티가 생성되었습니다.`);
+      await saveAppState(true);
     }
 
-    function selectDateConti(contiId) {
+    async function selectDateConti(contiId) {
       appState.currentContiId = contiId;
-      if (currentRole === "leader") saveAppState("자동저장됨");
       renderAll();
       closeDateArchiveModal();
+      if (currentRole === "leader") {
+        await saveAppState(true);
+      } else {
+        saveLocalOnly();
+      }
     }
 
-    function duplicateDateConti(contiId) {
+    async function duplicateDateConti(contiId) {
       if (!requireLeader()) return;
       const src = appState.contis.find(c => c.id === contiId);
       if (!src) return;
@@ -2001,14 +2033,14 @@
       };
       appState.contis.unshift(newConti);
       appState.currentContiId = newConti.id;
-      saveAppState("자동저장됨");
       renderAll();
       closeDateArchiveModal();
-      showToast("콘티를 복제하여 새로 저장했습니다.");
+      showToast("콘티를 복제하여 새로 열었습니다.");
+      await saveAppState(true);
     }
 
     /* 날짜별 콘티 삭제 -> 휴지통으로 이동 */
-    function deleteDateConti(contiId) {
+    async function deleteDateConti(contiId) {
       if (!requireLeader()) return;
       if (appState.contis.length <= 1) {
         alert("최소 1개의 날짜 콘티는 유지되어야 합니다.");
@@ -2028,10 +2060,10 @@
       if (appState.currentContiId === contiId) {
         appState.currentContiId = appState.contis[0].id;
       }
-      saveAppState("자동저장됨");
       renderDateArchiveList();
       renderAll();
       showToast(`'${targetConti.date} ${targetConti.title}' 콘티를 휴지통으로 이동했습니다.`);
+      await saveAppState(true);
     }
 
     /* 악보 데이터베이스(DB) */
@@ -2088,8 +2120,7 @@
       });
     }
 
-    /* 악보 DB 삭제 -> 휴지통으로 이동 */
-    function deleteDbSheet(dbId) {
+    async function deleteDbSheet(dbId) {
       if (!requireLeader()) return;
       const item = appState.sheetDatabase.find(d => d.dbId === dbId);
       if (!item) return;
@@ -2102,9 +2133,9 @@
       });
 
       appState.sheetDatabase = appState.sheetDatabase.filter(d => d.dbId !== dbId);
-      saveAppState("자동저장됨");
       renderDbList();
       showToast(`'${item.title}' 악보를 휴지통으로 이동했습니다.`);
+      await saveAppState(true);
     }
 
     function previewDbSheet(dbId) {
@@ -2135,7 +2166,7 @@
       document.getElementById("db-preview-modal").classList.add("open");
     }
 
-    function addDbSheetToConti(dbId) {
+    async function addDbSheetToConti(dbId) {
       if (!requireLeader()) return;
       const item = appState.sheetDatabase.find(d => d.dbId === dbId);
       if (!item) return;
@@ -2160,10 +2191,10 @@
         conti.paneZooms.push(1);
       }
 
-      saveAppState("자동저장됨");
       renderAll();
       closeDbModal();
-      showToast(`'${item.title}' 곡이 현재 콘티에 추가 및 저장되었습니다.`);
+      showToast(`'${item.title}' 곡이 현재 콘티에 추가되었습니다.`);
+      await saveAppState(true);
     }
 
     /* 6. 휴지통 조회 · 복구 · 영구 삭제 · 비우기 */
@@ -2222,7 +2253,7 @@
       });
     }
 
-    function restoreTrashItem(trashId) {
+    async function restoreTrashItem(trashId) {
       if (!requireLeader()) return;
       const idx = appState.trash.findIndex(t => t.trashId === trashId);
       if (idx === -1) return;
@@ -2257,21 +2288,21 @@
       }
 
       appState.trash.splice(idx, 1);
-      saveAppState("자동저장됨");
       renderTrashList();
       renderAll();
+      await saveAppState(true);
     }
 
-    function permanentlyDeleteTrashItem(trashId) {
+    async function permanentlyDeleteTrashItem(trashId) {
       if (!requireLeader()) return;
       if (!confirm("이 항목을 휴지통에서 영구 삭제할까요? 삭제 후에는 복구할 수 없습니다.")) return;
       appState.trash = appState.trash.filter(t => t.trashId !== trashId);
-      saveAppState("자동저장됨");
       renderTrashList();
       showToast("영구 삭제되었습니다.");
+      await saveAppState(true);
     }
 
-    function emptyTrash() {
+    async function emptyTrash() {
       if (!requireLeader()) return;
       if (!appState.trash || appState.trash.length === 0) {
         showToast("휴지통이 이미 비어 있습니다.");
@@ -2279,15 +2310,15 @@
       }
       if (!confirm(`휴지통에 있는 ${appState.trash.length}개 항목을 모두 영구 삭제할까요?`)) return;
       appState.trash = [];
-      saveAppState("자동저장됨");
       renderTrashList();
       showToast("휴지통을 모두 비웠습니다.");
+      await saveAppState(true);
     }
 
-    /* 리더 전용: 콘티 데이터가 포함된 전용 링크 및 공유 메시지 생성 */
+    /* 5. 공유 / 백업 / 클라우드 설정 */
     function buildCleanShareText() {
       const conti = getCurrentConti();
-      const dedicatedUrl = buildDedicatedShareUrl();
+      const siteUrl = window.location.href.split("#")[0].split("?")[0];
       const songLines = conti.songs.map((s, i) => {
         const cleanTitle = normalizeTitle(s.title);
         const keyPart = s.key ? ` (${s.key})` : "";
@@ -2296,29 +2327,16 @@
         return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}${videoPart}`;
       }).join("\n");
 
-      return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 전용 콘티 뷰어 바로 열기:\n${dedicatedUrl}\n(팀원 비밀번호: ch3)`;
+      return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 악보·콘티 열기:\n${siteUrl}\n(팀원 비밀번호: ch3)`;
     }
 
-    async function handleAutoSaveAndShare() {
+    function handleShareModal() {
       if (!requireLeader()) return;
       closeAllModals();
-      saveAppState("저장완료");
-
-      const conti = getCurrentConti();
-      const hasLocalImages = conti.songs.some(s => s.url && s.url.startsWith("data:"));
-      const warnEl = document.getElementById("share-image-warning");
-      if (hasLocalImages) {
-        warnEl.style.display = "block";
-        warnEl.innerHTML = "ℹ️ 기기에서 직접 첨부한 고해상도 악보 이미지는 링크 길이 제한으로 제외되며, <strong>곡 목록·코드·송폼·찬양 영상 링크</strong>가 전용 링크에 담겨 팀원에게 즉시 열립니다.";
-      } else {
-        warnEl.style.display = "none";
-      }
-
       document.getElementById("clean-share-preview").value = buildCleanShareText();
+      document.getElementById("firebase-url-input").value = getFirebaseBaseUrl();
       document.getElementById("share-data-box").value = "";
       document.getElementById("share-modal").classList.add("open");
-      showToast("콘티 데이터가 포함된 전용 공유 링크가 생성되었습니다.");
-      await triggerNativeShare();
     }
 
     async function triggerNativeShare() {
@@ -2334,7 +2352,7 @@
           });
         } catch (err) {}
       } else {
-        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 복사 버튼을 이용해 주세요.");
+        showToast("이 브라우저는 기본 공유 시트를 지원하지 않아 아래 '콘티 메시지 복사'를 이용해 주세요.");
       }
     }
 
@@ -2342,13 +2360,7 @@
       const box = document.getElementById("clean-share-preview");
       box.select();
       navigator.clipboard.writeText(box.value);
-      showToast("콘티 메시지와 전용 공유 링크가 복사되었습니다.");
-    }
-
-    function copyShareUrlOnly() {
-      const url = buildDedicatedShareUrl();
-      navigator.clipboard.writeText(url);
-      showToast("전용 접속 링크 주소만 복사되었습니다.");
+      showToast("콘티 메시지가 복사되었습니다.");
     }
 
     function copyBackupJson() {
@@ -2367,7 +2379,7 @@
       URL.revokeObjectURL(url);
     }
 
-    function importShareData() {
+    async function importShareData() {
       if (!requireLeader()) return;
       try {
         const raw = document.getElementById("share-data-box").value.trim();
@@ -2377,10 +2389,10 @@
         if (!Array.isArray(parsed.contis)) throw new Error();
         if (!Array.isArray(parsed.trash)) parsed.trash = [];
         appState = parsed;
-        saveAppState("복원 및 저장완료");
         renderAll();
         closeShareModal();
-        showToast("콘티 및 악보 DB 데이터를 성공적으로 복원 및 저장했습니다.");
+        showToast("콘티 및 악보 DB 데이터를 복원했습니다.");
+        await saveAppState(true);
       } catch (e) {
         alert("올바른 백업 JSON 데이터 형식이 아닙니다.");
       }
