@@ -1461,6 +1461,7 @@
       const conti = getCurrentConti();
       if (!conti) return;
 
+      alignSlotsSequentially(conti, false);
       document.getElementById("current-date-label").textContent = `${conti.date} ${conti.title}`;
       updateTrashBadge();
       renderContiList(conti);
@@ -1598,19 +1599,31 @@
       renderGridPanes(conti);
     }
 
+    function alignSlotsSequentially(conti, resetZooms = false) {
+      if (!conti || !Array.isArray(conti.songs)) return;
+      const count = Math.max(4, conti.songs.length);
+      const nextAssignments = [];
+      const nextZooms = [];
+      for (let i = 0; i < count; i++) {
+        const songId = conti.songs[i] ? conti.songs[i].id : "";
+        nextAssignments.push(songId);
+        if (!resetZooms && conti.paneAssignments && conti.paneAssignments[i] === songId && conti.paneZooms && conti.paneZooms[i]) {
+          nextZooms.push(conti.paneZooms[i]);
+        } else {
+          nextZooms.push(1);
+        }
+      }
+      conti.paneAssignments = nextAssignments;
+      conti.paneZooms = nextZooms;
+    }
+
     function syncSlotsToConti() {
       const conti = getCurrentConti();
-      const count = Math.max(4, conti.songs.length);
-      conti.paneAssignments = [];
-      conti.paneZooms = [];
-      for (let i = 0; i < count; i++) {
-        conti.paneAssignments.push(conti.songs[i] ? conti.songs[i].id : "");
-        conti.paneZooms.push(1);
-      }
+      alignSlotsSequentially(conti, true);
       if (currentRole === "leader") saveAppState(true);
       renderGridPanes(conti);
       document.getElementById("sidebar").classList.add("collapsed");
-      showToast("콘티 순서대로 전체 화면에 배치했습니다.");
+      showToast("콘티 순서대로 1번부터 화면에 정렬했습니다.");
     }
 
     function assignSongToPane(paneIndex, songId) {
@@ -1740,15 +1753,7 @@
       };
 
       conti.songs.push(newSong);
-
-      const emptySlot = conti.paneAssignments.findIndex(v => !v);
-      if (emptySlot !== -1) {
-        conti.paneAssignments[emptySlot] = newId;
-        conti.paneZooms[emptySlot] = 1;
-      } else {
-        conti.paneAssignments.push(newId);
-        conti.paneZooms.push(1);
-      }
+      alignSlotsSequentially(conti, false);
 
       if (!matched) {
         upsertSheetDatabase(newSong);
@@ -1931,7 +1936,7 @@
       });
 
       conti.songs = conti.songs.filter(s => s.id !== id);
-      conti.paneAssignments = conti.paneAssignments.map(v => (v === id ? "" : v));
+      alignSlotsSequentially(conti, false);
       renderAll();
       showToast(`'${normalizeTitle(song.title)}' 곡을 휴지통으로 이동했습니다.`);
       await saveAppState(true);
@@ -1945,6 +1950,7 @@
       const temp = conti.songs[index];
       conti.songs[index] = conti.songs[target];
       conti.songs[target] = temp;
+      alignSlotsSequentially(conti, false);
       renderAll();
       await saveAppState(true);
     }
@@ -2181,15 +2187,7 @@
         url: item.url
       };
       conti.songs.push(newSong);
-
-      const emptySlot = conti.paneAssignments.findIndex(v => !v);
-      if (emptySlot !== -1) {
-        conti.paneAssignments[emptySlot] = newId;
-        conti.paneZooms[emptySlot] = 1;
-      } else {
-        conti.paneAssignments.push(newId);
-        conti.paneZooms.push(1);
-      }
+      alignSlotsSequentially(conti, false);
 
       renderAll();
       closeDbModal();
@@ -2264,15 +2262,7 @@
         let targetConti = appState.contis.find(c => c.id === entry.sourceContiId) || getCurrentConti();
         const restoredSong = { ...entry.data, id: "song_" + Date.now() };
         targetConti.songs.push(restoredSong);
-
-        const emptySlot = targetConti.paneAssignments.findIndex(v => !v);
-        if (emptySlot !== -1) {
-          targetConti.paneAssignments[emptySlot] = restoredSong.id;
-          targetConti.paneZooms[emptySlot] = 1;
-        } else {
-          targetConti.paneAssignments.push(restoredSong.id);
-          targetConti.paneZooms.push(1);
-        }
+        alignSlotsSequentially(targetConti, false);
         showToast(`'${normalizeTitle(restoredSong.title)}' 곡이 '${targetConti.title}'에 복구되었습니다.`);
       } else if (entry.type === "conti") {
         const restoredConti = JSON.parse(JSON.stringify(entry.data));
