@@ -2291,22 +2291,12 @@
       const songLines = conti.songs.map((s, i) => {
         const cleanTitle = normalizeTitle(s.title);
         const keyPart = s.key ? ` (${s.key})` : "";
-        const memoPart = s.memo ? `
-   └ 송폼: ${s.memo}` : "";
-        const videoPart = s.videoUrl ? `
-   └ 영상: ${s.videoUrl}` : "";
+        const memoPart = s.memo ? `\n   └ 송폼: ${s.memo}` : "";
+        const videoPart = s.videoUrl ? `\n   └ 영상: ${s.videoUrl}` : "";
         return `${i + 1}. ${cleanTitle}${keyPart}${memoPart}${videoPart}`;
-      }).join("
-");
+      }).join("\n");
 
-      return `[호산나 초등3부 찬양팀 콘티]
-📅 ${conti.date} ${conti.title}
-
-${songLines || "등록된 곡이 없습니다."}
-
-🔗 전용 콘티 뷰어 바로 열기:
-${dedicatedUrl}
-(팀원 비밀번호: ch3)`;
+      return `[호산나 초등3부 찬양팀 콘티]\n📅 ${conti.date} ${conti.title}\n\n${songLines || "등록된 곡이 없습니다."}\n\n🔗 전용 콘티 뷰어 바로 열기:\n${dedicatedUrl}\n(팀원 비밀번호: ch3)`;
     }
 
     async function handleAutoSaveAndShare() {
